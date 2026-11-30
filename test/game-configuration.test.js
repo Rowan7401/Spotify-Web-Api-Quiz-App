@@ -18,6 +18,8 @@ import {
     selectHotStreakQuestion
 } from '../src/game/modes/hot-streak.js';
 import { configureQuestionInput } from '../src/game/question-input.js';
+import { createAnswerController } from '../src/game/answer-controller.js';
+import { createChooseQuestionController } from '../src/game/modes/choose-question-controller.js';
 
 function createQuestionInputElements() {
     return {
@@ -133,4 +135,110 @@ test('matching input hides the standard quiz controls', () => {
     assert.ok(elements.checkboxes.every(({ checked, parentNode }) =>
         !checked && parentNode.style.display === 'none'));
     assert.equal(elements.submitButton.style.display, 'none');
+});
+
+test('answer controller resolves the selected button and removes listeners', async () => {
+    function createButton() {
+        const listeners = new Map();
+        return {
+            listeners,
+            addEventListener(eventName, handler) {
+                listeners.set(eventName, handler);
+            },
+            removeEventListener(eventName, handler) {
+                if (listeners.get(eventName) === handler) {
+                    listeners.delete(eventName);
+                }
+            }
+        };
+    }
+
+    const buttons = Array.from({ length: 4 }, createButton);
+    const answerController = createAnswerController({
+        answerButtons: buttons,
+        questionChoices: [],
+        checkboxes: [],
+        submitButton: { style: {} }
+    });
+    const pendingAnswer = answerController.waitForAnswer(buttons);
+
+    buttons[2].listeners.get('click')({ currentTarget: buttons[2] });
+
+    assert.equal(await pendingAnswer.promise, buttons[2]);
+    assert.ok(buttons.every(button => button.listeners.size === 0));
+});
+
+test('choose-question controller configures a question and returns to its menu', async () => {
+    function createElement() {
+        const listeners = new Map();
+        const classes = new Set();
+        return {
+            style: {},
+            listeners,
+            classList: {
+                add: name => classes.add(name),
+                remove: name => classes.delete(name),
+                contains: name => classes.has(name)
+            },
+            addEventListener(eventName, handler) {
+                listeners.set(eventName, handler);
+            },
+            removeEventListener(eventName, handler) {
+                if (listeners.get(eventName) === handler) {
+                    listeners.delete(eventName);
+                }
+            },
+            click() {
+                listeners.get('click')?.();
+            }
+        };
+    }
+
+    const button = createElement();
+    const elements = {
+        albumDetail: createElement(),
+        artistDetail: createElement(),
+        chooseQuestion: createElement(),
+        question: createElement(),
+        qbox: createElement(),
+        matchingGame: createElement(),
+        submitButton: createElement(),
+        answerButtons: []
+    };
+    let recordedAnswers = 0;
+    let shownFeedback;
+    let selectedAlbums = 0;
+    const controller = createChooseQuestionController({
+        buttons: [{ button, questionId: 'artist-followers' }],
+        elements,
+        ui: { },
+        answer: {
+            configure() {},
+            waitForMultipleChoice: async () => true
+        },
+        feedback: {
+            showChooseQuestion: feedback => { shownFeedback = feedback; }
+        },
+        getQuestionContext: () => ({}),
+        setupQuestion: () => undefined,
+        recordAnswer: () => { recordedAnswers++; },
+        getScore: () => ({ correct: recordedAnswers, incorrect: 0 }),
+        updateState() {},
+        selectAlbum: () => { selectedAlbums++; },
+        matchingQuestion: { start() { return false; } }
+    });
+
+    controller.start();
+    button.click();
+    await new Promise(resolve => setImmediate(resolve));
+
+    assert.equal(recordedAnswers, 1);
+    assert.equal(shownFeedback.correct, true);
+    assert.equal(elements.chooseQuestion.classList.contains('active'), false);
+    assert.equal(elements.question.classList.contains('active'), true);
+
+    shownFeedback.onNext();
+    assert.equal(elements.chooseQuestion.classList.contains('active'), true);
+    assert.equal(button.listeners.size, 1);
+    assert.equal(selectedAlbums, 2);
 });
