@@ -17,6 +17,12 @@ export const FULL_TEST_QUESTION_IDS = Object.freeze([
     QUESTION_IDS.ALBUM_RELEASE
 ]);
 
-export function getFullTestQuestion(questionIndex) {
-    return FULL_TEST_QUESTION_IDS[questionIndex] ?? null;
+export function getFullTestQuestionIds(includeGenreQuestion = true) {
+    return includeGenreQuestion
+        ? FULL_TEST_QUESTION_IDS
+        : FULL_TEST_QUESTION_IDS.filter(questionId => questionId !== QUESTION_IDS.GENRES);
+}
+
+export function getFullTestQuestion(questionIndex, includeGenreQuestion = true) {
+    return getFullTestQuestionIds(includeGenreQuestion)[questionIndex] ?? null;
 }

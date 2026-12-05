@@ -81,7 +81,7 @@ export function createHotStreakController({
 
     async function nextQuestion() {
         updateState({ questionSkipped: false, phase: 'question' });
-        const questionId = selectHotStreakQuestion();
+        const questionId = selectHotStreakQuestion(Math.random, getQuestionContext().artist);
         const questionType = getQuestionDefinition(questionId).type;
         const mcSpot = Math.floor(Math.random() * 4);
         selectAlbum();

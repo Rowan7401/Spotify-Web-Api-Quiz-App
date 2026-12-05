@@ -1,4 +1,5 @@
-import { getQuestionDefinition, QUESTION_TYPES } from '../question-catalog.js';
+import { getQuestionDefinition, QUESTION_IDS, QUESTION_TYPES } from '../question-catalog.js';
+import { getArtistGenres } from '../../utils/artist-genres.js';
 
 export function createChooseQuestionController({
     buttons,
@@ -24,13 +25,18 @@ export function createChooseQuestionController({
     }
 
     function showQuestionMenu() {
+        const hasArtistGenres = getArtistGenres(getQuestionContext().artist).length > 0;
         elements.albumDetail.classList.remove('active');
         elements.artistDetail.classList.add('active');
         elements.chooseQuestion.classList.add('active');
         elements.question.classList.remove('active');
         elements.qbox.classList.remove('active');
         elements.matchingGame.classList.remove('active');
-        buttons.forEach(({ button }) => { button.style.display = 'unset'; });
+        buttons.forEach(({ button, questionId }) => {
+            button.style.display = questionId === QUESTION_IDS.GENRES && !hasArtistGenres
+                ? 'none'
+                : 'unset';
+        });
     }
 
     function finishQuestion({ correct, correctAnswers = null, skipped = false }) {
@@ -110,7 +116,10 @@ export function createChooseQuestionController({
         removeQuestionChoiceListeners();
         showQuestionMenu();
         selectAlbum();
-        buttons.forEach(({ button, questionId }) => {
+        const hasArtistGenres = getArtistGenres(getQuestionContext().artist).length > 0;
+        buttons.filter(({ questionId }) =>
+            questionId !== QUESTION_IDS.GENRES || hasArtistGenres
+        ).forEach(({ button, questionId }) => {
             const handler = () => { startQuestion(questionId); };
             button.addEventListener('click', handler);
             activeHandlers.push({ button, handler });
