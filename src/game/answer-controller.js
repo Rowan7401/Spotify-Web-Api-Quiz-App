@@ -6,6 +6,8 @@ export function createAnswerController({
     checkboxes,
     submitButton
 }) {
+    const pendingAnswers = new Set();
+
     function configure(type) {
         configureQuestionInput(type, {
             answerButtons,
@@ -16,30 +18,50 @@ export function createAnswerController({
     }
 
     function waitForAnswer(buttons) {
-        let cleanup = () => {};
-        const promise = new Promise(resolve => {
-            const handleAnswer = event => {
-                cleanup();
-                resolve(event.currentTarget);
-            };
+        let resolveAnswer;
+        let settled = false;
+        const promise = new Promise(resolve => { resolveAnswer = resolve; });
+        const cleanup = () => {
+            buttons.forEach(button => button.removeEventListener('click', handleAnswer));
+        };
+        const settle = result => {
+            if (settled) {
+                return;
+            }
+            settled = true;
+            cleanup();
+            pendingAnswers.delete(cancel);
+            resolveAnswer(result);
+        };
+        const handleAnswer = event => settle(event.currentTarget);
+        const cancel = () => settle(null);
 
-            cleanup = () => {
-                buttons.forEach(button => button.removeEventListener('click', handleAnswer));
-            };
-            buttons.forEach(button => button.addEventListener('click', handleAnswer));
-        });
+        pendingAnswers.add(cancel);
+        buttons.forEach(button => button.addEventListener('click', handleAnswer));
 
         return {
             promise,
-            cancel: () => cleanup()
+            cancel
         };
     }
 
     async function waitForMultipleChoice(correctIndex) {
         const { promise } = waitForAnswer(answerButtons);
         const selectedButton = await promise;
+        if (selectedButton === null) {
+            return null;
+        }
         return answerButtons.indexOf(selectedButton) === correctIndex;
     }
 
-    return { configure, waitForAnswer, waitForMultipleChoice };
+    function cancelPendingAnswers() {
+        Array.from(pendingAnswers).forEach(cancel => cancel());
+    }
+
+    return {
+        configure,
+        waitForAnswer,
+        waitForMultipleChoice,
+        cancelPendingAnswers
+    };
 }

@@ -15,7 +15,12 @@ export function createHotStreakController({
     updateState,
     selectAlbum
 }) {
+    let active = false;
+    let pendingAnswer = null;
+    let timeoutId = null;
+
     function finishRound() {
+        active = false;
         elements.question.classList.remove('active');
         elements.qbox.classList.remove('active');
         elements.matchingGame.classList.remove('active');
@@ -23,6 +28,9 @@ export function createHotStreakController({
     }
 
     function continueRound() {
+        if (!active) {
+            return;
+        }
         if (getScore().incorrect > 0) {
             finishRound();
             return;
@@ -33,6 +41,9 @@ export function createHotStreakController({
     }
 
     async function nextQuestion() {
+        if (!active) {
+            return;
+        }
         updateState({ questionSkipped: false, phase: 'question' });
         const questionId = selectHotStreakQuestion();
         const questionType = getQuestionDefinition(questionId).type;
@@ -45,6 +56,9 @@ export function createHotStreakController({
         });
 
         if (question === false) {
+            if (!active) {
+                return;
+            }
             updateState({ questionSkipped: true, phase: 'feedback' });
             elements.qbox.classList.remove('active');
             feedback.showHotStreak({
@@ -64,17 +78,22 @@ export function createHotStreakController({
         const answerButtons = questionType === QUESTION_TYPES.CHECKBOX_SELECTION
             ? [elements.submitButton]
             : elements.answerButtons;
-        const pendingAnswer = answer.waitForAnswer(answerButtons);
-        let timeoutId;
+        const answerWait = answer.waitForAnswer(answerButtons);
+        pendingAnswer = answerWait;
         const result = await Promise.race([
-            pendingAnswer.promise.then(button => ({ button })),
+            answerWait.promise.then(button => ({ button })),
             new Promise(resolve => {
                 timeoutId = setTimeout(() => resolve({ timedOut: true }), QUESTION_TIMEOUT_MS);
             })
         ]);
         clearTimeout(timeoutId);
+        timeoutId = null;
+        pendingAnswer = null;
+        if (!active) {
+            return;
+        }
         if (result.timedOut) {
-            pendingAnswer.cancel();
+            answerWait.cancel();
             recordAnswer(false);
         } else if (questionType === QUESTION_TYPES.MULTIPLE_CHOICE) {
             recordAnswer(elements.answerButtons.indexOf(result.button) === mcSpot);
@@ -89,10 +108,20 @@ export function createHotStreakController({
     }
 
     function start() {
+        active = true;
         elements.resetPage.classList.remove('active');
         elements.question.classList.add('active');
         nextQuestion();
     }
 
-    return { start, stop: finishRound };
+    function stop() {
+        active = false;
+        clearTimeout(timeoutId);
+        timeoutId = null;
+        pendingAnswer?.cancel();
+        pendingAnswer = null;
+        answer.cancelPendingAnswers();
+    }
+
+    return { start, stop };
 }

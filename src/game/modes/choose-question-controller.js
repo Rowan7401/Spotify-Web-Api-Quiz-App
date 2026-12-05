@@ -96,12 +96,18 @@ export function createChooseQuestionController({
         if (questionType === QUESTION_TYPES.CHECKBOX_SELECTION) {
             const previousCorrect = getScore().correct;
             const submission = answer.waitForAnswer([elements.submitButton]);
-            await submission.promise;
+            const submitted = await submission.promise;
+            if (submitted === null) {
+                return;
+            }
             finishQuestion({ correct: getScore().correct > previousCorrect });
             return;
         }
 
         const correct = await answer.waitForMultipleChoice(mcSpot);
+        if (correct === null) {
+            return;
+        }
         recordAnswer(correct);
         finishQuestion({ correct });
     }
@@ -119,6 +125,7 @@ export function createChooseQuestionController({
 
     function stop() {
         removeQuestionChoiceListeners();
+        answer.cancelPendingAnswers();
         elements.chooseQuestion.classList.remove('active');
     }
 

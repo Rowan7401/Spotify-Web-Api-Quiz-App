@@ -123,6 +123,23 @@ export function createArtistSelectionController({
         }
     }
 
+    function resetSelection() {
+        clearTimeout(searchTimeout);
+        searchRequestId += 1;
+        lastSearchQuery = '';
+        onSelectionChanged(false);
+        artistSearchInput.value = '';
+        ui.setArtistSearchResults([]);
+        const fields = ui.inputField();
+        fields.ArtistDetail.replaceChildren();
+        fields.AlbumDetail.replaceChildren();
+        document.querySelector('.dropdown').classList.add('active');
+        document.querySelector('.artist-detail').classList.remove('active');
+        document.querySelector('.album-detail').classList.remove('active');
+        document.querySelector('.chooseGame').classList.remove('active');
+        document.getElementById('prompt-title').style.display = '';
+        ui.showStatus('');
+    }
     async function searchArtists(query) {
         const searchTerm = query.trim();
         if (!searchTerm || searchTerm === lastSearchQuery) {
@@ -187,5 +204,5 @@ export function createArtistSelectionController({
     artistSearchInput.addEventListener('input', handleSearchInput);
     artistSearchInput.addEventListener('blur', handleSearchBlur);
 
-    return { loadArtists, selectArtist };
+    return { loadArtists, selectArtist, resetSelection };
 }

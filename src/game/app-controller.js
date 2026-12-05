@@ -33,6 +33,9 @@ const elements = {
     })),
     submitButton: document.getElementById('submit'),
     resetButton: document.getElementById('reset-btn'),
+    popupExitButton: document.getElementById('popup-exit-btn'),
+    popupModeButton: document.getElementById('popup-mode-btn'),
+    selectArtistButton: document.getElementById('select-artist-btn'),
     playAgainButton: document.getElementById('play-again-btn'),
     hotStreakButton: document.getElementById('hsbtn'),
     fullTestButton: document.getElementById('testbtn'),
@@ -117,6 +120,8 @@ const artistSelectionController = createArtistSelectionController({
     onSelectionChanged(isSelected, selection) {
         if (selection) {
             selectedArtistData = selection;
+        } else {
+            selectedArtistData = null;
         }
         updateState({ artistSelected: isSelected });
     }
@@ -127,7 +132,9 @@ const feedbackController = createFeedbackController({
     getScore,
     getState: gameStore.getState,
     updateState,
-    elements
+    elements,
+    onReturnToArtistSelection: returnToArtistSelection,
+    onReturnToGameModes: returnToGameModes
 });
 
 const sharedModeDependencies = {
@@ -200,7 +207,58 @@ function playAgain() {
     startMode(mode);
 }
 
-elements.resetButton.addEventListener('click', () => location.reload());
+function returnToArtistSelection() {
+    stopCurrentGame();
+    resetGameplayViews();
+    elements.chooseGame.classList.remove('active');
+    updateState({
+        artistSelected: false,
+        mode: null,
+        phase: 'artist-selection',
+        questionIndex: 0,
+        isFinalQuestion: false,
+        questionSkipped: false
+    });
+    artistSelectionController.resetSelection();
+}
+
+function stopCurrentGame() {
+    chooseQuestionController.stop();
+    hotStreakController.stop();
+    fullTestController.stop();
+    answerController.cancelPendingAnswers();
+    feedbackController.stop();
+    PopularityMatchingQuestion.stop();
+}
+
+function resetGameplayViews() {
+    resetScore();
+    elements.chooseQuestion.classList.remove('active');
+    elements.question.classList.remove('active');
+    elements.qbox.classList.remove('active');
+    elements.matchingGame.classList.remove('active');
+    elements.resetPage.classList.remove('active');
+    elements.score.textContent = '';
+    hideMatchingAnswerKey();
+    UIController.removeAlbumImage();
+    elements.albumDetail.classList.remove('active');
+}
+
+function returnToGameModes() {
+    stopCurrentGame();
+    resetGameplayViews();
+    updateState({
+        mode: null,
+        phase: 'game-modes',
+        questionIndex: 0,
+        isFinalQuestion: false,
+        questionSkipped: false
+    });
+    elements.chooseGame.classList.add('active');
+}
+
+elements.resetButton.addEventListener('click', returnToArtistSelection);
+elements.selectArtistButton.addEventListener('click', returnToArtistSelection);
 elements.hotStreakButton.addEventListener('click', () => startMode('hot-streak'));
 elements.fullTestButton.addEventListener('click', () => startMode('full-test'));
 elements.chooseModeButton.addEventListener('click', () => startMode('choose-question'));

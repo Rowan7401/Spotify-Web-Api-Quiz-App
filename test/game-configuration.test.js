@@ -19,6 +19,7 @@ import {
 } from '../src/game/modes/hot-streak.js';
 import { configureQuestionInput } from '../src/game/question-input.js';
 import { createAnswerController } from '../src/game/answer-controller.js';
+import { createFeedbackController } from '../src/game/feedback-controller.js';
 import { createChooseQuestionController } from '../src/game/modes/choose-question-controller.js';
 
 function createQuestionInputElements() {
@@ -207,6 +208,126 @@ test('answer controller resolves the selected button and removes listeners', asy
 
     assert.equal(await pendingAnswer.promise, buttons[2]);
     assert.ok(buttons.every(button => button.listeners.size === 0));
+});
+
+test('answer controller cancels pending answers and resolves waiters with null', async () => {
+    function createButton() {
+        const listeners = new Map();
+        return {
+            listeners,
+            addEventListener(eventName, handler) {
+                listeners.set(eventName, handler);
+            },
+            removeEventListener(eventName, handler) {
+                if (listeners.get(eventName) === handler) {
+                    listeners.delete(eventName);
+                }
+            }
+        };
+    }
+
+    const buttons = Array.from({ length: 4 }, createButton);
+    const answerController = createAnswerController({
+        answerButtons: buttons,
+        questionChoices: [],
+        checkboxes: [],
+        submitButton: { style: {} }
+    });
+    const pendingAnswer = answerController.waitForAnswer(buttons);
+
+    answerController.cancelPendingAnswers();
+
+    assert.equal(await pendingAnswer.promise, null);
+    assert.ok(buttons.every(button => button.listeners.size === 0));
+
+    const pendingMultipleChoice = answerController.waitForMultipleChoice(1);
+    answerController.cancelPendingAnswers();
+    assert.equal(await pendingMultipleChoice, null);
+    assert.ok(buttons.every(button => button.listeners.size === 0));
+});
+
+test('feedback offers the appropriate mode and artist actions', () => {
+    function createElement() {
+        const listeners = new Map();
+        const classes = new Set();
+        return {
+            textContent: '',
+            listeners,
+            classList: {
+                add: name => classes.add(name),
+                remove: name => classes.delete(name),
+                toggle(name, force) {
+                    if (force) {
+                        classes.add(name);
+                    } else {
+                        classes.delete(name);
+                    }
+                },
+                contains: name => classes.has(name)
+            },
+            addEventListener(eventName, handler) {
+                listeners.set(eventName, handler);
+            },
+            removeEventListener(eventName, handler) {
+                if (listeners.get(eventName) === handler) {
+                    listeners.delete(eventName);
+                }
+            },
+            click() {
+                listeners.get('click')?.();
+            },
+            replaceChildren() {}
+        };
+    }
+
+    const state = { questionSkipped: false, isFinalQuestion: false };
+    const elements = {
+        dismissButton: createElement(),
+        popup: createElement(),
+        popupExitButton: createElement(),
+        popupModeButton: createElement(),
+        matchingAnswerKey: createElement(),
+        matchingGame: createElement(),
+        question: createElement(),
+        resetPage: createElement(),
+        score: createElement(),
+        title: createElement(),
+        icon: createElement()
+    };
+    let returnedToArtistSelection = 0;
+    let returnedToGameModes = 0;
+    const feedback = createFeedbackController({
+        ui: { appendScore() {}, removeAlbumImage() {} },
+        getScore: () => ({ correct: 1, incorrect: 0 }),
+        getState: () => state,
+        updateState() {},
+        elements,
+        onReturnToArtistSelection() { returnedToArtistSelection++; },
+        onReturnToGameModes() { returnedToGameModes++; }
+    });
+
+    feedback.showChooseQuestion({ correct: true, onNext() {} });
+    assert.equal(elements.popupExitButton.textContent, 'Choose a different artist');
+    assert.equal(elements.popupModeButton.textContent, 'Choose different gamemode');
+    elements.popupExitButton.click();
+    assert.equal(returnedToArtistSelection, 1);
+    assert.equal(elements.popupExitButton.classList.contains('active'), false);
+    assert.equal(elements.popupModeButton.classList.contains('active'), false);
+
+    feedback.showHotStreak({ onNext() {}, onFinish() {} });
+    assert.equal(elements.popupModeButton.textContent, 'Choose different gamemode');
+    elements.popupModeButton.click();
+    assert.equal(returnedToGameModes, 1);
+
+    feedback.showFullTest({ onNext() {}, onFinish() {} });
+    assert.equal(elements.popupModeButton.textContent, 'Quit Test');
+    assert.equal(elements.popupModeButton.classList.contains('active'), true);
+    elements.popupModeButton.click();
+    assert.equal(returnedToGameModes, 2);
+
+    state.isFinalQuestion = true;
+    feedback.showFullTest({ onNext() {}, onFinish() {} });
+    assert.equal(elements.popupModeButton.classList.contains('active'), false);
 });
 
 test('choose-question controller configures a question and returns to its menu', async () => {
