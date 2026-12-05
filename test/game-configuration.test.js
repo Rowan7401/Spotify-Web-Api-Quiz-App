@@ -4,6 +4,7 @@ import test from 'node:test';
 import {
     getQuestionDefinition,
     QUESTION_CATALOG,
+    QUESTION_IDS,
     QUESTION_TYPES
 } from '../src/game/question-catalog.js';
 import {
@@ -11,7 +12,8 @@ import {
 } from '../src/game/modes/choose-question.js';
 import {
     FULL_TEST_QUESTION_IDS,
-    getFullTestQuestion
+    getFullTestQuestion,
+    getFullTestQuestionIds
 } from '../src/game/modes/full-test.js';
 import {
     HOT_STREAK_QUESTION_IDS,
@@ -23,6 +25,7 @@ import {
     getPopularityArtistCandidates,
     loadPopularityArtistCandidates
 } from '../src/game/artist-selection-controller.js';
+import { getArtistGenres } from '../src/utils/artist-genres.js';
 import { createChooseQuestionController } from '../src/game/modes/choose-question-controller.js';
 import { createHotStreakController } from '../src/game/modes/hot-streak-controller.js';
 
@@ -70,6 +73,21 @@ test('hot streak question selection stays within its configured list', () => {
     );
 });
 
+test('hot streak excludes the genre question when the artist has no genres', () => {
+    const selections = Array.from({ length: 100 }, (_, index) =>
+        selectHotStreakQuestion(() => index / 100, { genres: [] }));
+
+    assert.ok(selections.every(questionId => questionId !== QUESTION_IDS.GENRES));
+});
+
+test('artist genre availability ignores empty and invalid genre entries', () => {
+    assert.deepEqual(getArtistGenres({ genres: [null, '', '  ', 42] }), []);
+    assert.deepEqual(
+        getArtistGenres({ genres: ['indie pop', ' Indie Pop ', 'rock'] }),
+        ['indie pop', 'rock']
+    );
+});
+
 test('full test preserves its fourteen-question sequence', () => {
     assert.equal(FULL_TEST_QUESTION_IDS.length, 14);
     assert.equal(getFullTestQuestion(0), 'artist-popularity-ranking');
@@ -77,6 +95,14 @@ test('full test preserves its fourteen-question sequence', () => {
     assert.equal(getFullTestQuestion(10), 'song-popularity-ranking');
     assert.equal(getFullTestQuestion(13), FULL_TEST_QUESTION_IDS[13]);
     assert.equal(getFullTestQuestion(14), null);
+});
+
+test('full test omits the genre question when the artist has no genres', () => {
+    const questionIds = getFullTestQuestionIds(false);
+
+    assert.equal(questionIds.length, FULL_TEST_QUESTION_IDS.length - 1);
+    assert.ok(!questionIds.includes(QUESTION_IDS.GENRES));
+    assert.equal(getFullTestQuestion(questionIds.length, false), null);
 });
 
 test('popularity ranking questions are available in choose mode', () => {
@@ -354,6 +380,7 @@ test('choose-question controller configures a question and returns to its menu',
     }
 
     const button = createElement();
+    const genreButton = createElement();
     const elements = {
         albumDetail: createElement(),
         artistDetail: createElement(),
@@ -368,7 +395,10 @@ test('choose-question controller configures a question and returns to its menu',
     let shownFeedback;
     let selectedAlbums = 0;
     const controller = createChooseQuestionController({
-        buttons: [{ button, questionId: 'artist-followers' }],
+        buttons: [
+            { button, questionId: 'artist-followers' },
+            { button: genreButton, questionId: QUESTION_IDS.GENRES }
+        ],
         elements,
         ui: { },
         answer: {
@@ -388,6 +418,8 @@ test('choose-question controller configures a question and returns to its menu',
     });
 
     controller.start();
+    assert.equal(genreButton.style.display, 'none');
+    assert.equal(genreButton.listeners.size, 0);
     button.click();
     await new Promise(resolve => setImmediate(resolve));
 
@@ -441,7 +473,7 @@ test('hot streak handles artist popularity ranking as a matching question', asyn
                 submitButton: {},
                 answerButtons: []
             },
-            getQuestionContext: () => ({}),
+            getQuestionContext: () => ({ artist: { genres: ['rock'] } }),
             setupQuestion: () => ({
                 items: [{ id: 'artist', label: 'Artist', popularity: 80 }],
                 prompt: 'Match artist popularity',

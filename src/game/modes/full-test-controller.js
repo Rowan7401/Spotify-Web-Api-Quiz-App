@@ -3,6 +3,7 @@ import {
     QUESTION_TYPES
 } from '../question-catalog.js';
 import { getFullTestQuestion } from './full-test.js';
+import { getArtistGenres } from '../../utils/artist-genres.js';
 
 export function createFullTestController({
     ui,
@@ -34,14 +35,15 @@ export function createFullTestController({
 
     function nextQuestion() {
         const questionIndex = getState().questionIndex;
-        const questionId = getFullTestQuestion(questionIndex);
+        const includeGenreQuestion = getArtistGenres(getQuestionContext().artist).length > 0;
+        const questionId = getFullTestQuestion(questionIndex, includeGenreQuestion);
         if (!questionId) {
             throw new RangeError(`No full-test question at index ${questionIndex}`);
         }
 
         updateState({
             questionIndex: questionIndex + 1,
-            isFinalQuestion: questionIndex === 13,
+            isFinalQuestion: !getFullTestQuestion(questionIndex + 1, includeGenreQuestion),
             questionSkipped: false,
             phase: 'question'
         });

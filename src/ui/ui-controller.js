@@ -1,3 +1,5 @@
+import { getArtistGenres } from '../utils/artist-genres.js';
+
 export const UIController = (function () {
     const q1 = document.getElementById('q1');
     const q2 = document.getElementById('q2');
@@ -178,11 +180,9 @@ export const UIController = (function () {
 
         },
         genres(artist, recordAnswer) {
-            const artistGenres = Array.isArray(artist?.genres)
-                ? artist.genres.filter(genre => typeof genre === 'string' && genre.trim())
-                : [];
+            const artistGenres = getArtistGenres(artist).slice(0, 3);
             if (artistGenres.length === 0) {
-                return this.showMissingData('artist genre');
+                throw new Error('Cannot create a genre question without artist genres.');
             }
             const submitButton = document.getElementById("submit");
             document.getElementsByClassName("album-detail")[0].classList.remove("active");
@@ -195,99 +195,42 @@ export const UIController = (function () {
             document.getElementById("checkbox3").parentNode.style.display = 'unset';
             document.getElementById("checkbox4").parentNode.style.display = 'unset';
 
-            if (artistGenres.length == 1) {
-                var real_genres = [artistGenres[0]];
-            }
-            else if (artistGenres.length == 2) {
-                var real_genres = [artistGenres[0], artistGenres[1]];
-            }
-            else {
-                var real_genres = [artistGenres[0], artistGenres[1], artistGenres[2]];
-            }
+            const real_genres = artistGenres;
 
             const random_genres = ["canadian hip hop", "canadian trap", "hip hop", "melodic rap", "rap", "toronto rap", "trap",
                 "vapor trap", "pop", "alternative rock", "grunge", "permanent wave", "rock", "alternative r&b", "viral pop", "indonesian r&b",
                 "indonesian hip hop", "pluggnb", "r&b", "hyperpop", "glitchcore", "glitch rap", "reggaeton"];
 
-            var difference = random_genres.filter(x => real_genres.indexOf(x) === -1);
-
-            var genre1 = real_genres[0];
-            var genre4 = difference[Math.floor(Math.random() * difference.length)]
-            if (real_genres.length == 1) {
-                var genre2 = difference[Math.floor(Math.random() * difference.length)];
-                var genre3 = difference[Math.floor(Math.random() * difference.length)];
-            }
-            else if (real_genres.length == 2) {
-                var genre2 = real_genres[1];
-                var genre3 = difference[Math.floor(Math.random() * difference.length)];
-            }
-            else {
-                var genre2 = real_genres[1];
-                var genre3 = real_genres[2];
+            const realGenreKeys = new Set(
+                real_genres.map(genre => genre.toLocaleLowerCase())
+            );
+            const difference = random_genres.filter(
+                genre => !realGenreKeys.has(genre.toLocaleLowerCase())
+            );
+            const answerGenres = [...real_genres];
+            while (answerGenres.length < 4) {
+                const index = Math.floor(Math.random() * difference.length);
+                answerGenres.push(difference.splice(index, 1)[0]);
             }
 
-            var mc = ["A: " + genre1, "B: " + genre2, "C: " + genre3, "D: " + genre4];
+            const mc = answerGenres.map((genre, index) =>
+                `${String.fromCharCode(65 + index)}: ${genre}`);
 
             this.setCheckboxChoices(mc);
 
             submitButton.addEventListener("click", submitAnswer);
-            function submitAnswer(event) {
-                console.log("submit clicked")
-                if (real_genres.length == 1) {
-                    if (document.getElementById("checkbox2").checked
-                        && document.getElementById("checkbox3").checked
-                        && document.getElementById("checkbox4").checked
-                        && document.getElementById("checkbox1").checked == false) {
-                        recordAnswer(true);
-        
-                        document.getElementById("popup-title").textContent = `Correct! Good job!`;
-                        document.getElementById("fire").textContent = `✅`
-
-                    }
-                    else {
-                        recordAnswer(false);
-                        document.getElementById("popup-title").textContent = `Incorrect... Get the next one!`;
-                        document.getElementById("fire").textContent = `❌`
-
-                    }
-                    UIController.appendScore(`Answer: ${mc[1]}, ${mc[2]}, ${mc[3]}`);
-                }
-                else if (real_genres.length == 2) {
-                    if (document.getElementById("checkbox3").checked
-                        && document.getElementById("checkbox4").checked
-                        && document.getElementById("checkbox1").checked == false
-                        && document.getElementById("checkbox2").checked == false) {
-                        recordAnswer(true);
-                        
-                        document.getElementById("popup-title").textContent = `Correct! Good job!`;
-                        document.getElementById("fire").textContent = `✅`
-
-                    }
-                    else {
-                        recordAnswer(false);
-                        document.getElementById("popup-title").textContent = `Incorrect... Get the next one!`;
-                        document.getElementById("fire").textContent = `❌`
-
-                    }
-                    UIController.appendScore(`Answer: ${mc[2]}, ${mc[3]}`);
-                }
-                else {
-                    if (document.getElementById("checkbox4").checked && document.getElementById("checkbox1").checked == false
-                        && document.getElementById("checkbox2").checked == false && document.getElementById("checkbox3").checked == false) {
-                        recordAnswer(true);
-                      
-                        document.getElementById("popup-title").textContent = `Correct! Good job!`;
-                        document.getElementById("fire").textContent = `✅`
-
-                    }
-                    else {
-                        recordAnswer(false);
-                        document.getElementById("popup-title").textContent = `Incorrect... Get the next one!`;
-                        document.getElementById("fire").textContent = `❌`
-
-                    }
-                    UIController.appendScore(`Answer: ${mc[3]}`);
-                }
+            function submitAnswer() {
+                const correct = answerGenres.every((_, index) =>
+                    document.getElementById(`checkbox${index + 1}`).checked
+                    === (index >= real_genres.length));
+                recordAnswer(correct);
+                document.getElementById("popup-title").textContent = correct
+                    ? `Correct! Good job!`
+                    : `Incorrect... Get the next one!`;
+                document.getElementById("fire").textContent = correct ? `✅` : `❌`;
+                UIController.appendScore(
+                    `Answer: ${answerGenres.slice(real_genres.length).join(', ')}`
+                );
                 submitButton.removeEventListener("click", submitAnswer);
                 document.getElementById("checkbox1").parentNode.style.display = 'none';
                 document.getElementById("checkbox2").parentNode.style.display = 'none';

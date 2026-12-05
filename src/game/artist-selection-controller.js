@@ -1,3 +1,5 @@
+import { getArtistGenres } from '../utils/artist-genres.js';
+
 const POPULARITY_COMPARISON_GENRES = Object.freeze([
     { label: 'Rock', query: 'rock' },
     { label: 'Pop', query: 'pop' },
@@ -71,19 +73,11 @@ export async function loadPopularityArtistCandidates({
     artist,
     random = Math.random
 }) {
-    const seenArtistGenres = new Set();
-    const artistGenres = (Array.isArray(artist?.genres) ? artist.genres : [])
-        .filter(genre => typeof genre === 'string')
-        .map(genre => genre.trim())
-        .filter(genre => {
-            const key = genre.toLocaleLowerCase();
-            if (!genre || seenArtistGenres.has(key)) {
-                return false;
-            }
-            seenArtistGenres.add(key);
-            return true;
-        })
+    const artistGenres = getArtistGenres(artist)
         .map(query => ({ label: query, query }));
+    const seenArtistGenres = new Set(
+        artistGenres.map(genre => genre.query.toLocaleLowerCase())
+    );
 
     for (const genre of artistGenres) {
         const candidates = await searchPopularityArtistsByGenre({
@@ -170,11 +164,12 @@ export function createArtistSelectionController({
             if (!selectedArtist || typeof selectedArtist !== 'object') {
                 throw new Error('Spotify returned an invalid artist response.');
             }
+            const artistGenres = getArtistGenres(selectedArtist);
 
             const popularityArtistsPromise = loadPopularityArtistCandidates({
                 api,
                 token,
-                artist: selectedArtist
+                artist: { ...selectedArtist, genres: artistGenres }
             });
             let topTracksResponse = { tracks: [] };
             try {
@@ -211,7 +206,11 @@ export function createArtistSelectionController({
             const { popularityArtists } = await popularityArtistsPromise;
 
             const selection = {
-                artist: { ...selectedArtist, name: selectedArtist.name || 'this artist' },
+                artist: {
+                    ...selectedArtist,
+                    name: selectedArtist.name || 'this artist',
+                    genres: artistGenres
+                },
                 artistTopTracks: { tracks: topTracks },
                 artistTopTen: {
                     tracks: Array.isArray(topTenResponse?.tracks) ? topTenResponse.tracks : []
