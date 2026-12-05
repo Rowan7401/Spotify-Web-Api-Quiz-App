@@ -13,6 +13,7 @@ const GET_SEVERAL_ARTISTS =
     
 
 const GET_ARTIST = `https://api.spotify.com/v1/artists/{{artistId}}`
+const SEARCH_ARTISTS = 'https://api.spotify.com/v1/search';
 const GET_ARTIST_TOP_TRACKS = `https://api.spotify.com/v1/artists/{id}/top-tracks?market=US`
 //const GET_RELATED_ARTISTS = "https://api.spotify.com/v1/artists/{id}/related-artists"
 const GET_TRACKS = "https://api.spotify.com/v1/tracks?market=US&ids={id}";
@@ -86,6 +87,28 @@ export const APIController = (function () {
         });
     }
 
+    const _searchArtists = async (token, query) => {
+        const searchTerm = typeof query === 'string' ? query.trim() : '';
+        if (!searchTerm) {
+            throw new Error('Enter an artist name to search.');
+        }
+
+        const url = new URL(SEARCH_ARTISTS);
+        url.searchParams.set('q', searchTerm);
+        url.searchParams.set('type', 'artist');
+        url.searchParams.set('limit', '10');
+
+        const data = await _request(url.toString(), {
+            method: 'GET',
+            headers: { 'Authorization': 'Bearer ' + token }
+        });
+
+        if (!Array.isArray(data.artists?.items)) {
+            throw new Error('Spotify returned an invalid artist search result.');
+        }
+        return data.artists.items;
+    }
+
     const _getArtistTopTracks = async (token, artistId) => {
         var url = GET_ARTIST_TOP_TRACKS;
         url = url.replace("{id}", artistId);
@@ -153,6 +176,9 @@ export const APIController = (function () {
         },
         getArtist(token, artistId) {
             return _getArtist(token, artistId);
+        },
+        searchArtists(token, query) {
+            return _searchArtists(token, query);
         },
         getArtistTopTracks(token, artistId) {
             return _getArtistTopTracks(token, artistId);

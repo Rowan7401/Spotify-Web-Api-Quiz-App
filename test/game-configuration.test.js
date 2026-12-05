@@ -137,6 +137,47 @@ test('matching input hides the standard quiz controls', () => {
     assert.equal(elements.submitButton.style.display, 'none');
 });
 
+test('artist search uses Spotify Search API and URL-encodes the query', async () => {
+    const previousDocument = globalThis.document;
+    const previousWindow = globalThis.window;
+    const previousFetch = globalThis.fetch;
+    let requestUrl;
+
+    globalThis.document = {
+        querySelector: () => ({ content: '/api/token' })
+    };
+    globalThis.window = { location: { hostname: 'localhost' } };
+    globalThis.fetch = async (url, options) => {
+        requestUrl = url;
+        assert.equal(options.headers.Authorization, 'Bearer test-token');
+        return {
+            ok: true,
+            text: async () => JSON.stringify({
+                artists: { items: [{ id: 'artist-id', name: 'Artist Name' }] }
+            })
+        };
+    };
+
+    try {
+        const { APIController } = await import('../src/api/spotify-api.js');
+        const artists = await APIController.searchArtists('test-token', 'Artist & Name');
+
+        assert.deepEqual(artists, [{ id: 'artist-id', name: 'Artist Name' }]);
+        const url = new URL(requestUrl);
+        assert.equal(url.pathname, '/v1/search');
+        assert.equal(url.searchParams.get('q'), 'Artist & Name');
+        assert.equal(url.searchParams.get('type'), 'artist');
+        assert.equal(url.searchParams.get('limit'), '10');
+    } finally {
+        if (previousDocument === undefined) delete globalThis.document;
+        else globalThis.document = previousDocument;
+        if (previousWindow === undefined) delete globalThis.window;
+        else globalThis.window = previousWindow;
+        if (previousFetch === undefined) delete globalThis.fetch;
+        else globalThis.fetch = previousFetch;
+    }
+});
+
 test('answer controller resolves the selected button and removes listeners', async () => {
     function createButton() {
         const listeners = new Map();
