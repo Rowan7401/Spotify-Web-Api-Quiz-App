@@ -1,7 +1,6 @@
 export function createArtistSelectionController({
     api,
     ui,
-    artistSelect,
     artistSearchInput,
     artistSearchResults,
     questionChoices,
@@ -12,9 +11,13 @@ export function createArtistSelectionController({
 }) {
     let token;
     let popularityArtists = [];
+    let searchTimeout;
+    let searchRequestId = 0;
+    let lastSearchQuery = '';
 
     function initialize() {
         document.querySelector('.dropdown').classList.add('active');
+        ui.setArtistSearchResults([]);
         document.querySelector('.reset-page').classList.remove('active');
         questionChoices.forEach(choice => { choice.style.display = 'none'; });
         chooseQuestionButtons.forEach(button => { button.style.display = 'none'; });
@@ -45,23 +48,20 @@ export function createArtistSelectionController({
                     popularity: candidate.popularity
                 }));
 
-            ui.createDropdown();
-            artists.forEach(artist => {
-                if (artist?.name && artist?.id) {
-                    ui.createArtist(artist.name, artist.id);
-                }
-            });
             ui.showStatus('');
         } catch (error) {
             ui.showStatus(`Unable to load Spotify artists. ${error.message}`, true);
         }
     }
 
-    async function selectArtist() {
+    async function selectArtist(artistId) {
+        if (!artistId) {
+            return;
+        }
+
         onSelectionChanged(false);
         ui.showStatus('Loading artist details...');
         try {
-            const artistId = artistSelect.value;
             const selectedArtist = await api.getArtist(token, artistId);
             if (!selectedArtist || typeof selectedArtist !== 'object') {
                 throw new Error('Spotify returned an invalid artist response.');
@@ -124,16 +124,12 @@ export function createArtistSelectionController({
     }
 
     function resetSelection() {
+        clearTimeout(searchTimeout);
+        searchRequestId += 1;
+        lastSearchQuery = '';
         onSelectionChanged(false);
-        if (artistSelect) {
-            artistSelect.value = '';
-        }
-        if (artistSearchInput) {
-            artistSearchInput.value = '';
-        }
-        if (artistSearchResults) {
-            ui.setArtistSearchResults([]);
-        }
+        artistSearchInput.value = '';
+        ui.setArtistSearchResults([]);
         const fields = ui.inputField();
         fields.ArtistDetail.replaceChildren();
         fields.AlbumDetail.replaceChildren();
@@ -144,8 +140,69 @@ export function createArtistSelectionController({
         document.getElementById('prompt-title').style.display = '';
         ui.showStatus('');
     }
+    async function searchArtists(query) {
+        const searchTerm = query.trim();
+        if (!searchTerm || searchTerm === lastSearchQuery) {
+            return;
+        }
+        if (!token) {
+            ui.showStatus('Spotify is still connecting. Try searching again in a moment.', true);
+            return;
+        }
 
-    artistSelect.addEventListener('change', selectArtist);
+        lastSearchQuery = searchTerm;
+        const requestId = ++searchRequestId;
+        ui.showStatus('Searching Spotify...');
+        try {
+            const results = await api.searchArtists(token, searchTerm);
+            if (requestId !== searchRequestId) {
+                return;
+            }
+            const artists = results.filter(artist => typeof artist?.id === 'string'
+                && typeof artist.name === 'string');
+            ui.setArtistSearchResults(artists);
+
+            if (artists.length === 0) {
+                ui.showStatus(`No Spotify artists found for "${searchTerm}".`);
+                return;
+            }
+            ui.showStatus(`Found ${artists.length} artists. Choose one below.`);
+        } catch (error) {
+            if (requestId === searchRequestId) {
+                lastSearchQuery = '';
+                ui.showStatus(`Unable to search Spotify artists. ${error.message}`, true);
+            }
+        }
+    }
+
+    function handleSearchInput() {
+        clearTimeout(searchTimeout);
+        searchRequestId += 1;
+        lastSearchQuery = '';
+
+        const query = artistSearchInput.value.trim();
+        if (!query) {
+            ui.setArtistSearchResults([]);
+            ui.showStatus('');
+            return;
+        }
+
+        searchTimeout = setTimeout(() => searchArtists(query), 300);
+    }
+
+    function handleSearchBlur() {
+        clearTimeout(searchTimeout);
+        searchArtists(artistSearchInput.value);
+    }
+
+    artistSearchResults.addEventListener('click', event => {
+        const result = event.target.closest?.('[data-artist-id]');
+        if (result && artistSearchResults.contains(result)) {
+            selectArtist(result.dataset.artistId);
+        }
+    });
+    artistSearchInput.addEventListener('input', handleSearchInput);
+    artistSearchInput.addEventListener('blur', handleSearchBlur);
 
     return { loadArtists, selectArtist, resetSelection };
 }

@@ -10,7 +10,7 @@ export const UIController = (function () {
     //object to hold references to html selectors
     const DOMElements = {
         hfToken: '#hidden_token',
-        selectArtist: '#select_artist',
+        artistSearchResults: '#artist-search-results',
         divRanking: '#artist-ranking',
         divAlbumDetail: '#album-detail',
         divArtistDetail: '#artist-detail'
@@ -46,7 +46,6 @@ export const UIController = (function () {
         //method to get input fields
         inputField() {
             return {
-                artist: document.querySelector(DOMElements.selectArtist),
                 ranking: document.querySelector(DOMElements.divRanking),
                 AlbumDetail: document.querySelector(DOMElements.divAlbumDetail),
                 ArtistDetail: document.querySelector(DOMElements.divArtistDetail)
@@ -54,18 +53,27 @@ export const UIController = (function () {
             }
         },
 
-        // need methods to create select list option
-        createDropdown(text, value) {
-            const option = document.createElement('option');
-            option.value = '';
-            option.textContent = 'Select an artist from the dropdown...';
-            return document.querySelector(DOMElements.selectArtist).append(option);
-        },
-        createArtist(text, value) {
-            const option = document.createElement('option');
-            option.value = value;
-            option.textContent = text;
-            return document.querySelector(DOMElements.selectArtist).append(option);
+        setArtistSearchResults(artists) {
+            const results = document.querySelector(DOMElements.artistSearchResults);
+            results.replaceChildren();
+            const seenIds = new Set();
+
+            artists.forEach(artist => {
+                if (typeof artist?.id !== 'string' || typeof artist.name !== 'string'
+                    || seenIds.has(artist.id)) {
+                    return;
+                }
+
+                seenIds.add(artist.id);
+                const item = document.createElement('li');
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'artist-search-result';
+                button.dataset.artistId = artist.id;
+                button.textContent = artist.name;
+                item.append(button);
+                results.append(item);
+            });
         },
         createArtistImage(img, name) {
             appendImageBlock(DOMElements.divArtistDetail, img, name, `${name} artist image`);

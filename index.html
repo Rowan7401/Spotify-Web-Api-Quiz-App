@@ -31,11 +31,10 @@
                 Choose an artist to be quizzed on
             </div>
             <div class="dropdown">
-                <form action="">
-                    <input type="hidden" name="" id='hidden_token'>
-                    <span class="artistHeader">Artists:</span>
-                    <select name="" id="select_artist"></select>
-                </form>
+                <input type="hidden" name="" id='hidden_token'>
+                <label class="artist-search-label" for="artist-search-input">Search Spotify by artist name</label>
+                <input id="artist-search-input" type="search" autocomplete="off" placeholder="Search for an artist...">
+                <ul id="artist-search-results" aria-label="Artist search results"></ul>
             </div>
             <div id="api-status" role="status" aria-live="polite"></div>
 

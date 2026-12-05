@@ -22,7 +22,6 @@ const gameStore = createStore({
 });
 
 const elements = {
-    artistSelect: document.getElementById('select_artist'),
     artistSearchInput: document.getElementById('artist-search-input'),
     artistSearchResults: document.getElementById('artist-search-results'),
     questionChoices: ['q1', 'q2', 'q3', 'q4'].map(id => document.getElementById(id)),
@@ -112,7 +111,6 @@ const answerController = createAnswerController(elements);
 const artistSelectionController = createArtistSelectionController({
     api: APIController,
     ui: UIController,
-    artistSelect: elements.artistSelect,
     artistSearchInput: elements.artistSearchInput,
     artistSearchResults: elements.artistSearchResults,
     questionChoices: elements.questionChoices,
