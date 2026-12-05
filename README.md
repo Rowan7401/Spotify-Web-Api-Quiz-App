@@ -28,6 +28,8 @@ The browser uses native JavaScript modules; no bundler is required. `src/api/spo
 
 Artist loading is coordinated by `src/game/artist-selection-controller.js`. The mode controllers under `src/game/modes/` own the question lifecycle for Choose Your Question, Hot Streak, and Full Test. Shared answer input and feedback are handled by `src/game/answer-controller.js` and `src/game/feedback-controller.js`.
 
+Choose Your Question offers artist and game-mode choices in its answer popup. Hot Streak offers a game-mode choice in its feedback popup, and Full Test offers Quit Test between questions. These game-mode actions return to the mode menu, where Select a different artist opens artist selection. Hot Streak and completed Full Test rounds also offer Choose Another Artist at the end.
+
 Game content is registered in `src/game/question-catalog.js`. Each entry identifies its answer input type and setup function; reusable input presentation lives in `src/game/question-input.js` and specialized input modules live in `src/game/question-inputs/`. Mode configuration in `src/game/modes/` determines question selection policy. To add a question, register its setup and input type, then include its ID in the applicable mode file.
 
 Run the focused game configuration tests with `npm test`.

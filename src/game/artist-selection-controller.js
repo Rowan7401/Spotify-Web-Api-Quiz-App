@@ -2,6 +2,8 @@ export function createArtistSelectionController({
     api,
     ui,
     artistSelect,
+    artistSearchInput,
+    artistSearchResults,
     questionChoices,
     answerButtons,
     chooseQuestionButtons,
@@ -121,7 +123,29 @@ export function createArtistSelectionController({
         }
     }
 
+    function resetSelection() {
+        onSelectionChanged(false);
+        if (artistSelect) {
+            artistSelect.value = '';
+        }
+        if (artistSearchInput) {
+            artistSearchInput.value = '';
+        }
+        if (artistSearchResults) {
+            ui.setArtistSearchResults([]);
+        }
+        const fields = ui.inputField();
+        fields.ArtistDetail.replaceChildren();
+        fields.AlbumDetail.replaceChildren();
+        document.querySelector('.dropdown').classList.add('active');
+        document.querySelector('.artist-detail').classList.remove('active');
+        document.querySelector('.album-detail').classList.remove('active');
+        document.querySelector('.chooseGame').classList.remove('active');
+        document.getElementById('prompt-title').style.display = '';
+        ui.showStatus('');
+    }
+
     artistSelect.addEventListener('change', selectArtist);
 
-    return { loadArtists, selectArtist };
+    return { loadArtists, selectArtist, resetSelection };
 }

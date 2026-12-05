@@ -313,6 +313,41 @@ label {
   text-shadow: 0 4px 16px #ff5722;
 }
 
+.popup-center .dismiss-btn {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.popup-center .dismiss-btn #popup-exit-btn,
+.popup-center .dismiss-btn #popup-mode-btn {
+  display: none;
+  width: auto;
+  min-width: 10rem;
+  max-width: 100%;
+}
+
+.popup-center .dismiss-btn #popup-exit-btn.active,
+.popup-center .dismiss-btn #popup-mode-btn.active {
+  display: block;
+}
+
+.select-artist-btn {
+  padding: 0.4rem 0.8rem;
+  border: 1px solid #1db954;
+  border-radius: 0.6rem;
+  background: #191414;
+  color: #fff;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.select-artist-btn:hover {
+  background: #1db954;
+  color: #191414;
+}
+
 /* --- Smoother fade for popup-center --- */
 .popup-center {
   position: fixed;
