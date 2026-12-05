@@ -137,41 +137,6 @@ export const UIController = (function () {
         removeAlbumImage() {
             this.inputField().AlbumDetail.textContent = '';
         },
-        popularity(artist, mc_spots) {
-            if (!Number.isFinite(artist?.popularity)) {
-                return this.showMissingData('artist popularity');
-            }
-            document.getElementsByClassName("album-detail")[0].classList.remove("active");
-            document.getElementsByClassName("artist-detail")[0].classList.add("active");
-
-            this.setQuestionText(`What does Spotify rate ${artist.name}'s popularity? (100 = most popular)`);
-
-            var real_ranking = artist.popularity;
-
-            var random_nums = [];
-            var n = 3;
-            do {
-                const randomNumber = Math.floor(Math.random() * 101);
-                if (!random_nums.includes(randomNumber) && randomNumber != real_ranking) {
-                    random_nums.push(randomNumber);
-                }
-
-            } while (random_nums.length < n);
-
-            var fake_rank1 = random_nums[0];
-            var fake_rank2 = random_nums[1];
-            var fake_rank3 = random_nums[2];
-
-            var answers = [real_ranking, fake_rank1, fake_rank2, fake_rank3];
-
-            var mc = this.formatMultipleChoiceAnswers(answers, mc_spots);
-
-
-            this.setMultipleChoiceChoices(mc);
-
-            UIController.appendScore(`Answer: ${answers[0]}`);
-
-        },
         followers(artist, mc_spots) {
             if (!Number.isFinite(artist?.followers?.total)) {
                 return this.showMissingData('artist follower');

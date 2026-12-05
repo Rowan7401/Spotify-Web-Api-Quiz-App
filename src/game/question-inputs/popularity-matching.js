@@ -162,6 +162,10 @@ export const PopularityMatchingQuestion = (function () {
             onComplete = onQuestionComplete;
             render();
             return true;
+        },
+        cancel() {
+            onComplete = null;
+            submit.disabled = true;
         }
     };
 })();

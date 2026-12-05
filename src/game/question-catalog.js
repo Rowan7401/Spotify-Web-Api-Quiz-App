@@ -1,5 +1,4 @@
 export const QUESTION_IDS = Object.freeze({
-    POPULARITY: 'artist-popularity',
     ARTIST_POPULARITY_RANKING: 'artist-popularity-ranking',
     FOLLOWERS: 'artist-followers',
     GENRES: 'artist-genres',
@@ -37,10 +36,6 @@ function createPopularityMatchingQuestion(items, prompt, requiredItemId) {
 }
 
 export const QUESTION_CATALOG = Object.freeze({
-    [QUESTION_IDS.POPULARITY]: {
-        type: QUESTION_TYPES.MULTIPLE_CHOICE,
-        setup: ({ ui, artist, mcSpot }) => ui.popularity(artist, mcSpot)
-    },
     [QUESTION_IDS.ARTIST_POPULARITY_RANKING]: {
         type: QUESTION_TYPES.POPULARITY_MATCHING,
         setup: ({ artist, popularityArtists = [] }) => createPopularityMatchingQuestion(

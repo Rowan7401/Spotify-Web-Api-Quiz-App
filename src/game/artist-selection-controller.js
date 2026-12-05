@@ -1,3 +1,123 @@
+const POPULARITY_COMPARISON_GENRES = Object.freeze([
+    { label: 'Rock', query: 'rock' },
+    { label: 'Pop', query: 'pop' },
+    { label: 'Rap', query: 'rap' },
+    { label: 'Trap', query: 'trap' },
+    { label: 'EDM', query: 'electronic' },
+    { label: 'Country', query: 'country' },
+    { label: 'R&B', query: 'r&b' }
+]);
+const COMPARISON_ARTIST_COUNT = 5;
+const MINIMUM_COMPARISON_ARTISTS = 3;
+
+async function searchPopularityArtistsByGenre({ api, token, artist, genre }) {
+    try {
+        const escapedGenre = genre.query
+            .replaceAll('\\', '\\\\')
+            .replaceAll('"', '\\"');
+        const results = await api.searchArtists(token, `genre:"${escapedGenre}"`);
+        const candidates = getPopularityArtistCandidates(results, artist);
+        if (candidates.length >= MINIMUM_COMPARISON_ARTISTS) {
+            return candidates;
+        }
+        console.info(
+            `Spotify returned too few popular artists for the ${genre.label} genre; trying another genre.`
+        );
+    } catch (error) {
+        console.error(`Unable to search for ${genre.label} artists:`, error);
+    }
+
+    return null;
+}
+
+export function getPopularityArtistCandidates(artists, selectedArtist) {
+    const selectedName = typeof selectedArtist?.name === 'string'
+        ? selectedArtist.name.trim().toLocaleLowerCase()
+        : '';
+    const seenIds = new Set();
+    const seenNames = new Set(selectedName ? [selectedName] : []);
+
+    return (Array.isArray(artists) ? artists : [])
+        .filter(candidate => {
+            const name = typeof candidate?.name === 'string' ? candidate.name.trim() : '';
+            const nameKey = name.toLocaleLowerCase();
+            if (typeof candidate?.id !== 'string'
+                || !candidate.id
+                || candidate.id === selectedArtist?.id
+                || !name
+                || !Number.isFinite(candidate.popularity)
+                || candidate.popularity <= 0
+                || seenIds.has(candidate.id)
+                || seenNames.has(nameKey)) {
+                return false;
+            }
+
+            seenIds.add(candidate.id);
+            seenNames.add(nameKey);
+            return true;
+        })
+        .map(candidate => ({
+            id: candidate.id,
+            label: candidate.name.trim(),
+            popularity: candidate.popularity
+        }))
+        .sort((left, right) => right.popularity - left.popularity)
+        .slice(0, COMPARISON_ARTIST_COUNT);
+}
+
+export async function loadPopularityArtistCandidates({
+    api,
+    token,
+    artist,
+    random = Math.random
+}) {
+    const seenArtistGenres = new Set();
+    const artistGenres = (Array.isArray(artist?.genres) ? artist.genres : [])
+        .filter(genre => typeof genre === 'string')
+        .map(genre => genre.trim())
+        .filter(genre => {
+            const key = genre.toLocaleLowerCase();
+            if (!genre || seenArtistGenres.has(key)) {
+                return false;
+            }
+            seenArtistGenres.add(key);
+            return true;
+        })
+        .map(query => ({ label: query, query }));
+
+    for (const genre of artistGenres) {
+        const candidates = await searchPopularityArtistsByGenre({
+            api,
+            token,
+            artist,
+            genre
+        });
+        if (candidates) {
+            return { popularityArtists: candidates };
+        }
+    }
+
+    const availableGenres = POPULARITY_COMPARISON_GENRES.filter(
+        genre => !seenArtistGenres.has(genre.query.toLocaleLowerCase())
+    );
+    while (availableGenres.length > 0) {
+        const genreIndex = Math.floor(random() * availableGenres.length);
+        const genre = availableGenres.splice(genreIndex, 1)[0];
+        const candidates = await searchPopularityArtistsByGenre({
+            api,
+            token,
+            artist,
+            genre
+        });
+        if (candidates) {
+            return { popularityArtists: candidates };
+        }
+    }
+
+    console.error('No searched genre returned enough popular artists for ranking.');
+    return { popularityArtists: [] };
+}
+
 export function createArtistSelectionController({
     api,
     ui,
@@ -10,7 +130,6 @@ export function createArtistSelectionController({
     onSelectionChanged
 }) {
     let token;
-    let popularityArtists = [];
     let searchTimeout;
     let searchRequestId = 0;
     let lastSearchQuery = '';
@@ -33,24 +152,9 @@ export function createArtistSelectionController({
         try {
             token = await api.getToken();
             ui.storeToken(token);
-            const artists = await api.getArtists(token);
-            if (artists.length === 0) {
-                throw new Error('Spotify did not return any artists.');
-            }
-
-            popularityArtists = artists
-                .filter(candidate => candidate && typeof candidate.id === 'string'
-                    && typeof candidate.name === 'string'
-                    && Number.isFinite(candidate.popularity))
-                .map(candidate => ({
-                    id: candidate.id,
-                    label: candidate.name,
-                    popularity: candidate.popularity
-                }));
-
             ui.showStatus('');
         } catch (error) {
-            ui.showStatus(`Unable to load Spotify artists. ${error.message}`, true);
+            ui.showStatus(`Unable to connect to Spotify. ${error.message}`, true);
         }
     }
 
@@ -67,6 +171,11 @@ export function createArtistSelectionController({
                 throw new Error('Spotify returned an invalid artist response.');
             }
 
+            const popularityArtistsPromise = loadPopularityArtistCandidates({
+                api,
+                token,
+                artist: selectedArtist
+            });
             let topTracksResponse = { tracks: [] };
             try {
                 topTracksResponse = await api.getArtistTopTracks(token, artistId);
@@ -99,6 +208,7 @@ export function createArtistSelectionController({
             const albums = Array.isArray(albumsResponse?.items)
                 ? albumsResponse.items.filter(album => album && typeof album === 'object')
                 : [];
+            const { popularityArtists } = await popularityArtistsPromise;
 
             const selection = {
                 artist: { ...selectedArtist, name: selectedArtist.name || 'this artist' },

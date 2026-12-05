@@ -13,9 +13,14 @@ export function createHotStreakController({
     recordAnswer,
     getScore,
     updateState,
-    selectAlbum
+    selectAlbum,
+    matchingQuestion
 }) {
+    let matchingTimeoutId;
+
     function finishRound() {
+        clearTimeout(matchingTimeoutId);
+        matchingQuestion.cancel();
         elements.question.classList.remove('active');
         elements.qbox.classList.remove('active');
         elements.matchingGame.classList.remove('active');
@@ -30,6 +35,48 @@ export function createHotStreakController({
         elements.score.textContent = '';
         ui.removeAlbumImage();
         nextQuestion();
+    }
+
+    function showQuestionFeedback(correctAnswers = null) {
+        elements.qbox.classList.remove('active');
+        elements.matchingGame.classList.remove('active');
+        updateState({ phase: 'feedback' });
+        feedback.showHotStreak({
+            correctAnswers,
+            onNext: continueRound,
+            onFinish: finishRound
+        });
+    }
+
+    function startMatchingQuestion(question) {
+        const started = matchingQuestion.start(
+            question.items,
+            (correct, correctAnswers) => {
+                clearTimeout(matchingTimeoutId);
+                recordAnswer(correct);
+                showQuestionFeedback(correctAnswers);
+            },
+            question.requiredItemId
+        );
+        if (!started) {
+            updateState({ questionSkipped: true, phase: 'feedback' });
+            feedback.showHotStreak({
+                onNext: continueRound,
+                onFinish: finishRound
+            });
+            return;
+        }
+
+        ui.removeAlbumImage();
+        ui.setQuestionText(question.prompt);
+        answer.configure(QUESTION_TYPES.POPULARITY_MATCHING);
+        elements.qbox.classList.remove('active');
+        elements.matchingGame.classList.add('active');
+        matchingTimeoutId = setTimeout(() => {
+            matchingQuestion.cancel();
+            recordAnswer(false);
+            showQuestionFeedback();
+        }, QUESTION_TIMEOUT_MS);
     }
 
     async function nextQuestion() {
@@ -55,7 +102,8 @@ export function createHotStreakController({
         }
 
         if (questionType === QUESTION_TYPES.POPULARITY_MATCHING) {
-            throw new Error('Hot Streak does not support popularity matching questions.');
+            startMatchingQuestion(question);
+            return;
         }
 
         answer.configure(questionType);
@@ -80,12 +128,7 @@ export function createHotStreakController({
             recordAnswer(elements.answerButtons.indexOf(result.button) === mcSpot);
         }
 
-        elements.qbox.classList.remove('active');
-        updateState({ phase: 'feedback' });
-        feedback.showHotStreak({
-            onNext: continueRound,
-            onFinish: finishRound
-        });
+        showQuestionFeedback();
     }
 
     function start() {
