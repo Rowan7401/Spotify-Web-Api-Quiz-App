@@ -22,7 +22,8 @@ const gameStore = createStore({
 });
 
 const elements = {
-    artistSelect: document.getElementById('select_artist'),
+    artistSearchInput: document.getElementById('artist-search-input'),
+    artistSearchResults: document.getElementById('artist-search-results'),
     questionChoices: ['q1', 'q2', 'q3', 'q4'].map(id => document.getElementById(id)),
     answerButtons: ['Abtn', 'Bbtn', 'Cbtn', 'Dbtn'].map(id => document.getElementById(id)),
     checkboxes: [1, 2, 3, 4].map(index => document.getElementById(`checkbox${index}`)),
@@ -107,7 +108,8 @@ const answerController = createAnswerController(elements);
 const artistSelectionController = createArtistSelectionController({
     api: APIController,
     ui: UIController,
-    artistSelect: elements.artistSelect,
+    artistSearchInput: elements.artistSearchInput,
+    artistSearchResults: elements.artistSearchResults,
     questionChoices: elements.questionChoices,
     answerButtons: elements.answerButtons,
     chooseQuestionButtons: elements.chooseQuestionButtons.map(({ button }) => button),
