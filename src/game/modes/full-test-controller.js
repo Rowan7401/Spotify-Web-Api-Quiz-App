@@ -19,7 +19,10 @@ export function createFullTestController({
     selectAlbum,
     matchingQuestion
 }) {
+    let active = false;
+
     function finish() {
+        active = false;
         elements.question.classList.remove('active');
         elements.qbox.classList.remove('active');
         elements.matchingGame.classList.remove('active');
@@ -28,12 +31,16 @@ export function createFullTestController({
     }
 
     function start() {
+        active = true;
         elements.resetPage.classList.remove('active');
         elements.question.classList.add('active');
         nextQuestion();
     }
 
     function nextQuestion() {
+        if (!active) {
+            return;
+        }
         const questionIndex = getState().questionIndex;
         const includeGenreQuestion = getArtistGenres(getQuestionContext().artist).length > 0;
         const questionId = getFullTestQuestion(questionIndex, includeGenreQuestion);
@@ -51,6 +58,9 @@ export function createFullTestController({
     }
 
     function showFeedback(correctAnswers = null) {
+        if (!active) {
+            return;
+        }
         updateState({ phase: 'feedback' });
         feedback.showFullTest({
             correctAnswers,
@@ -66,6 +76,9 @@ export function createFullTestController({
         if (!matchingQuestion.start(
             question.items,
             (correct, correctAnswers) => {
+                if (!active) {
+                    return;
+                }
                 recordAnswer(correct);
                 elements.title.textContent = correct
                     ? 'Correct! Good job!'
@@ -111,13 +124,19 @@ export function createFullTestController({
         elements.qbox.classList.add('active');
         if (questionType === QUESTION_TYPES.CHECKBOX_SELECTION) {
             const previousCorrect = getScore().correct;
-            await answer.waitForAnswer([elements.submitButton]).promise;
+            const submitted = await answer.waitForAnswer([elements.submitButton]).promise;
+            if (!active || submitted === null) {
+                return;
+            }
             elements.title.textContent = getScore().correct > previousCorrect
                 ? 'Correct! Good job!'
                 : 'Incorrect... Get the next one!';
             elements.icon.textContent = getScore().correct > previousCorrect ? '✅' : '❌';
         } else {
             const correct = await answer.waitForMultipleChoice(mcSpot);
+            if (!active || correct === null) {
+                return;
+            }
             recordAnswer(correct);
             elements.title.textContent = correct
                 ? 'Correct! Good job!'
@@ -128,5 +147,10 @@ export function createFullTestController({
         showFeedback();
     }
 
-    return { start, stop: finish };
+    function stop() {
+        active = false;
+        answer.cancelPendingAnswers();
+    }
+
+    return { start, stop };
 }

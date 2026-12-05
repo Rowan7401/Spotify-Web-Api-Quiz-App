@@ -9,8 +9,14 @@ export function createFeedbackController({
     getScore,
     getState,
     updateState,
-    elements
+    elements,
+    onReturnToArtistSelection,
+    onReturnToGameModes
 }) {
+    let dismissHandler = null;
+    let artistActionHandler = null;
+    let modeActionHandler = null;
+
     function getGrade(percentage) {
         return GRADE_THRESHOLDS.find(([threshold]) => percentage >= threshold)?.[1] ?? 'F';
     }
@@ -40,16 +46,67 @@ export function createFeedbackController({
         });
     }
 
+    function hidePopupActions() {
+        if (artistActionHandler) {
+            elements.popupExitButton.removeEventListener('click', artistActionHandler);
+            artistActionHandler = null;
+        }
+        elements.popupExitButton.classList.remove('active');
+        if (modeActionHandler) {
+            elements.popupModeButton.removeEventListener('click', modeActionHandler);
+            modeActionHandler = null;
+        }
+        elements.popupModeButton.classList.remove('active');
+    }
+
+    function showArtistAction(label) {
+        elements.popupExitButton.textContent = label;
+        artistActionHandler = () => {
+            hidePopupActions();
+            onReturnToArtistSelection();
+        };
+        elements.popupExitButton.addEventListener('click', artistActionHandler);
+        elements.popupExitButton.classList.add('active');
+    }
+
+    function showModeAction(label) {
+        elements.popupModeButton.textContent = label;
+        modeActionHandler = () => {
+            hidePopupActions();
+            onReturnToGameModes();
+        };
+        elements.popupModeButton.addEventListener('click', modeActionHandler);
+        elements.popupModeButton.classList.add('active');
+    }
+
     function dismissAfter(onDismiss) {
         const handleDismiss = () => {
             elements.dismissButton.removeEventListener('click', handleDismiss);
+            dismissHandler = null;
+            hidePopupActions();
             elements.popup.classList.remove('active');
             onDismiss();
         };
+        if (dismissHandler) {
+            elements.dismissButton.removeEventListener('click', dismissHandler);
+        }
+        dismissHandler = handleDismiss;
         elements.dismissButton.addEventListener('click', handleDismiss);
     }
 
+    function stop() {
+        if (dismissHandler) {
+            elements.dismissButton.removeEventListener('click', dismissHandler);
+            dismissHandler = null;
+        }
+        hidePopupActions();
+        elements.popup.classList.remove('active');
+        setMatchingAnswerKey(null);
+    }
+
     function showHotStreak({ correctAnswers = null, onNext, onFinish }) {
+        hidePopupActions();
+        showModeAction('Choose different gamemode');
         const score = getScore();
         elements.popup.classList.add('active');
         setMatchingAnswerKey(correctAnswers);
@@ -76,6 +133,7 @@ export function createFeedbackController({
     }
 
     function showFullTest({ correctAnswers = null, onNext, onFinish }) {
+        hidePopupActions();
         const score = getScore();
         const state = getState();
         const total = score.correct + score.incorrect;
@@ -110,6 +168,7 @@ export function createFeedbackController({
             return;
         }
 
+        showModeAction('Quit Test');
         elements.dismissButton.textContent = 'Next Question';
         dismissAfter(() => {
             elements.matchingGame.classList.remove('active');
@@ -122,6 +181,9 @@ export function createFeedbackController({
     }
 
     function showChooseQuestion({ correct, correctAnswers = null, onNext }) {
+        hidePopupActions();
+        showArtistAction('Choose a different artist');
+        showModeAction('Choose different gamemode');
         elements.popup.classList.add('active');
         setMatchingAnswerKey(correctAnswers);
         ui.appendScore(` Score ${getScore().correct} / ${getScore().incorrect + getScore().correct}!`);
@@ -146,5 +208,5 @@ export function createFeedbackController({
         });
     }
 
-    return { showHotStreak, showFullTest, showChooseQuestion };
+    return { showHotStreak, showFullTest, showChooseQuestion, stop };
 }

@@ -166,6 +166,13 @@ export const PopularityMatchingQuestion = (function () {
         cancel() {
             onComplete = null;
             submit.disabled = true;
+        },
+        stop() {
+            onComplete = null;
+            submit.disabled = true;
+            itemContainer.replaceChildren();
+            scoreContainer.replaceChildren();
+            status.textContent = '';
         }
     };
 })();
