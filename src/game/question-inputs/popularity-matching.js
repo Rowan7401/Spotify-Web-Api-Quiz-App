@@ -163,6 +163,10 @@ export const PopularityMatchingQuestion = (function () {
             render();
             return true;
         },
+        cancel() {
+            onComplete = null;
+            submit.disabled = true;
+        },
         stop() {
             onComplete = null;
             submit.disabled = true;

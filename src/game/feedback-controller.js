@@ -104,11 +104,12 @@ export function createFeedbackController({
         setMatchingAnswerKey(null);
     }
 
-    function showHotStreak({ onNext, onFinish }) {
+    function showHotStreak({ correctAnswers = null, onNext, onFinish }) {
         hidePopupActions();
         showModeAction('Choose different gamemode');
         const score = getScore();
         elements.popup.classList.add('active');
+        setMatchingAnswerKey(correctAnswers);
         ui.appendScore(` Hot Streak of ${score.correct}!`);
         if (score.incorrect !== 0) {
             elements.score.textContent = `Final Score: Hot Streak of ${score.correct}!`;
@@ -116,13 +117,19 @@ export function createFeedbackController({
             elements.title.textContent = score.correct < 5
                 ? '🧊Game Over!🧊 Cold round...'
                 : '🔥Game Over!🔥 You were on fire!';
-            dismissAfter(onFinish);
+            dismissAfter(() => {
+                setMatchingAnswerKey(null);
+                onFinish();
+            });
             return;
         }
 
         elements.dismissButton.textContent = 'Next Question';
         elements.title.textContent = getState().questionSkipped ? 'Question skipped' : 'Correct!!';
-        dismissAfter(onNext);
+        dismissAfter(() => {
+            setMatchingAnswerKey(null);
+            onNext();
+        });
     }
 
     function showFullTest({ correctAnswers = null, onNext, onFinish }) {
