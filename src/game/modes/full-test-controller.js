@@ -1,0 +1,130 @@
+import {
+    getQuestionDefinition,
+    QUESTION_TYPES
+} from '../question-catalog.js';
+import { getFullTestQuestion } from './full-test.js';
+
+export function createFullTestController({
+    ui,
+    answer,
+    feedback,
+    elements,
+    getQuestionContext,
+    setupQuestion,
+    recordAnswer,
+    getScore,
+    getState,
+    updateState,
+    selectAlbum,
+    matchingQuestion
+}) {
+    function finish() {
+        elements.question.classList.remove('active');
+        elements.qbox.classList.remove('active');
+        elements.matchingGame.classList.remove('active');
+        elements.resetPage.classList.add('active');
+        updateState({ phase: 'complete' });
+    }
+
+    function start() {
+        elements.resetPage.classList.remove('active');
+        elements.question.classList.add('active');
+        nextQuestion();
+    }
+
+    function nextQuestion() {
+        const questionIndex = getState().questionIndex;
+        const questionId = getFullTestQuestion(questionIndex);
+        if (!questionId) {
+            throw new RangeError(`No full-test question at index ${questionIndex}`);
+        }
+
+        updateState({
+            questionIndex: questionIndex + 1,
+            isFinalQuestion: questionIndex === 13,
+            questionSkipped: false,
+            phase: 'question'
+        });
+        void askQuestion(questionId);
+    }
+
+    function showFeedback(correctAnswers = null) {
+        updateState({ phase: 'feedback' });
+        feedback.showFullTest({
+            correctAnswers,
+            onNext: nextQuestion,
+            onFinish: finish
+        });
+    }
+
+    function startMatchingQuestion(question) {
+        elements.qbox.classList.remove('active');
+        ui.removeAlbumImage();
+
+        if (!matchingQuestion.start(
+            question.items,
+            (correct, correctAnswers) => {
+                recordAnswer(correct);
+                elements.title.textContent = correct
+                    ? 'Correct! Good job!'
+                    : 'Incorrect... Get the next one!';
+                elements.icon.textContent = correct ? '✅' : '❌';
+                showFeedback(correctAnswers);
+            },
+            question.requiredItemId
+        )) {
+            updateState({ questionSkipped: true });
+            elements.matchingGame.classList.remove('active');
+            showFeedback();
+            return;
+        }
+
+        ui.setQuestionText(question.prompt);
+        answer.configure(QUESTION_TYPES.POPULARITY_MATCHING);
+        elements.matchingGame.classList.add('active');
+    }
+
+    async function askQuestion(questionId) {
+        const questionType = getQuestionDefinition(questionId).type;
+        if (questionType === QUESTION_TYPES.POPULARITY_MATCHING) {
+            const question = setupQuestion(questionId, getQuestionContext());
+            startMatchingQuestion(question);
+            return;
+        }
+
+        selectAlbum();
+        const mcSpot = Math.floor(Math.random() * 4);
+        const question = setupQuestion(questionId, {
+            ...getQuestionContext(),
+            mcSpot
+        });
+        if (question === false) {
+            updateState({ questionSkipped: true });
+            elements.qbox.classList.remove('active');
+            showFeedback();
+            return;
+        }
+
+        answer.configure(questionType);
+        elements.qbox.classList.add('active');
+        if (questionType === QUESTION_TYPES.CHECKBOX_SELECTION) {
+            const previousCorrect = getScore().correct;
+            await answer.waitForAnswer([elements.submitButton]).promise;
+            elements.title.textContent = getScore().correct > previousCorrect
+                ? 'Correct! Good job!'
+                : 'Incorrect... Get the next one!';
+            elements.icon.textContent = getScore().correct > previousCorrect ? '✅' : '❌';
+        } else {
+            const correct = await answer.waitForMultipleChoice(mcSpot);
+            recordAnswer(correct);
+            elements.title.textContent = correct
+                ? 'Correct! Good job!'
+                : 'Incorrect... Get the next one!';
+            elements.icon.textContent = correct ? '✅' : '❌';
+            elements.qbox.classList.remove('active');
+        }
+        showFeedback();
+    }
+
+    return { start, stop: finish };
+}

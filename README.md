@@ -21,3 +21,13 @@ npm start
 ```
 
 The start command loads `env.local` when present (Node.js 22.9 or newer). Open `http://localhost:3000`. Express serves the app and exchanges credentials at `/api/token`; the browser receives only the short-lived access token used for Spotify API requests. Environment variables already set in the shell take precedence over values in the file.
+
+## Game code
+
+The browser uses native JavaScript modules; no bundler is required. `src/api/spotify-api.js` handles Spotify requests, `src/ui/ui-controller.js` handles DOM updates, and `src/game/app-controller.js` composes the game services and connects the top-level game-mode buttons.
+
+Artist loading is coordinated by `src/game/artist-selection-controller.js`. The mode controllers under `src/game/modes/` own the question lifecycle for Choose Your Question, Hot Streak, and Full Test. Shared answer input and feedback are handled by `src/game/answer-controller.js` and `src/game/feedback-controller.js`.
+
+Game content is registered in `src/game/question-catalog.js`. Each entry identifies its answer input type and setup function; reusable input presentation lives in `src/game/question-input.js` and specialized input modules live in `src/game/question-inputs/`. Mode configuration in `src/game/modes/` determines question selection policy. To add a question, register its setup and input type, then include its ID in the applicable mode file.
+
+Run the focused game configuration tests with `npm test`.
