@@ -11,6 +11,8 @@ The Spotify client secret must not be included in browser code. For local develo
 ```text
 SPOTIFY_CLIENT_ID=your-client-id
 SPOTIFY_CLIENT_SECRET=your-new-client-secret
+OPENAI_API_KEY=your-openai-project-api-key
+OPENAI_MODEL=gpt-6-luna
 ```
 
 Then run:
@@ -20,7 +22,11 @@ npm install
 npm start
 ```
 
-The start command loads `env.local` when present (Node.js 22.9 or newer). Open `http://localhost:3000`. Express serves the app and exchanges credentials at `/api/token`; the browser receives only the short-lived access token used for Spotify API requests. Environment variables already set in the shell take precedence over values in the file.
+The start command loads `env.local` when present (Node.js 22.9 or newer). Open `http://localhost:3000`. Express serves the app and handles `/api/token` and `/api/trivia`; the browser never receives Spotify client credentials or the OpenAI API key. Environment variables already set in the shell take precedence over values in the file.
+
+The **AI Story Trivia** mode fetches Spotify artist, top-track, and album context on the server, then searches Wikipedia for and fetches only the verified artist page. Spotify tracks and albums remain available as plausible distractors; no per-track Wikipedia searches are made. Wikipedia requests identify the app, are spaced at least one second apart, and use bounded retries for rate limits. Artist matching requires an exact normalized page title plus matching name and music-biography evidence. The pipeline generates up to ten questions, refines the batch at most twice, and returns between three and ten individually Judge-approved questions when their source quotes are verified. Factual grounding and unambiguous answers remain required; the Judge accepts interesting career and biographical facts without requiring rare behind-the-scenes stories. The default model is `gpt-6-luna`; override it with `OPENAI_MODEL`.
+
+For the Cloudflare Worker, add the OpenAI key as a Worker secret named `OPENAI_API_KEY` (for example, `wrangler secret put OPENAI_API_KEY`). Do not put it in `[vars]`, browser code, or a committed file. `wrangler.toml` configures a per-IP rate limiter of three requests per minute as an abuse guard; Cloudflare documents that Worker rate limits are approximate and local to each Cloudflare location, not a hard account-wide spending cap. Set an OpenAI project budget/alert as an additional safeguard.
 
 ## Game code
 
