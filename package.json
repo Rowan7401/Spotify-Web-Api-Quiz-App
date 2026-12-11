@@ -5,9 +5,10 @@
   "private": true,
   "scripts": {
     "start": "node --env-file-if-exists=env.local server.js",
-    "test": "node --experimental-default-type=module --test test/game-configuration.test.js"
+    "test": "node --experimental-default-type=module --test test/game-configuration.test.js test/ai-trivia.test.js test/ai-trivia-api.test.js test/ai-trivia-controller.test.js test/trivia-pipeline.test.js test/trivia-worker.test.js"
   },
   "dependencies": {
-    "express": "^4.18.1"
+    "express": "^4.18.1",
+    "zod": "^4.6.7"
   }
 }
