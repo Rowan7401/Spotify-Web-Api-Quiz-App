@@ -6,20 +6,7 @@ const MAX_RETRY_WAIT_MS = 30000;
 const MIN_REQUEST_INTERVAL_MS = 1000;
 const WIKIPEDIA_USER_AGENT = 'Spotistatify/1.0 (https://github.com/Rowan7401/Spotify-Web-Api-Quiz-App)';
 
-const RELEVANT_SECTION = /background|composition|recording|music and lyrics|lyrics|songwriting|writing|inspiration|production|development/i;
 const MUSIC_ENTITY = /\b(singer|songwriter|musician|rapper|band|musical group|recording artist|record producer|music producer|vocalist|composer)\b/i;
-const FALLBACK_SECTION_HEADINGS = new Set([
-    'background',
-    'composition',
-    'recording',
-    'music and lyrics',
-    'lyrics',
-    'songwriting',
-    'writing',
-    'inspiration',
-    'production',
-    'development'
-]);
 
 function normalizeText(value) {
     return value
@@ -56,10 +43,7 @@ function getPageSections(extract) {
 
     for (const line of extract.split(/\r?\n/)) {
         const wikiHeading = line.match(/^={2,6}\s*(.*?)\s*={2,6}$/);
-        const plainHeading = FALLBACK_SECTION_HEADINGS.has(line.trim().toLocaleLowerCase())
-            ? line.trim()
-            : null;
-        const nextHeading = wikiHeading?.[1]?.trim() || plainHeading;
+        const nextHeading = wikiHeading?.[1]?.trim();
 
         if (nextHeading) {
             saveSection();
@@ -74,20 +58,120 @@ function getPageSections(extract) {
     return sections;
 }
 
-function getRelevantExtract(extract) {
+function countMatches(text, pattern) {
+    return [...text.matchAll(pattern)].length;
+}
+
+function scoreSection({ text }) {
+    const wordCount = text.match(/[\p{L}\p{N}]+/gu)?.length || 1;
+    const years = countMatches(text, /\b(?:1[5-9]\d{2}|20\d{2})\b/g);
+    const numbers = countMatches(text, /\b\d+(?:[.,]\d+)*%?\b/g);
+    const quotedPhrases = countMatches(text, /["“][^"”\n]{2,}["”]/g);
+    const namedPhrases = countMatches(
+        text,
+        /\b[\p{Lu}][\p{L}'’-]*(?:\s+[\p{Lu}][\p{L}'’-]*)+\b/gu
+    );
+    const specificDetails = years * 3
+        + Math.max(0, numbers - years)
+        + quotedPhrases * 2
+        + namedPhrases;
+
+    return specificDetails / wordCount;
+}
+
+function truncateText(text, maxLength) {
+    if (text.length <= maxLength) return text;
+    const truncated = text.slice(0, maxLength);
+    const sentenceBoundary = Math.max(
+        truncated.lastIndexOf('. '),
+        truncated.lastIndexOf('! '),
+        truncated.lastIndexOf('? ')
+    );
+
+    return (sentenceBoundary > 0
+        ? truncated.slice(0, sentenceBoundary + 1)
+        : truncated).trimEnd();
+}
+
+function getRelevantExtract(extract, pageTitle) {
     const sections = getPageSections(extract);
-    const intro = sections.find(section => !section.heading)?.text
+    const introSection = sections.find(section => !section.heading);
+    const intro = introSection?.text
         || extract.split(/\r?\n/).find(line => line.trim())?.trim()
         || '';
-    const relevantSections = sections.filter(({ heading }) => RELEVANT_SECTION.test(heading));
-    const parts = [
+    const allSections = sections.filter(section => section.heading);
+    const rankedSections = allSections
+        .map((section, index) => ({ section, index, score: scoreSection(section) }))
+        .sort((left, right) => right.score - left.score || left.index - right.index)
+        .map((entry, index) => ({
+            ...entry,
+            rank: index + 1,
+            score: Number(entry.score.toFixed(4))
+        }));
+    console.log('[Wikipedia] Section ranking:', {
+        pageTitle,
+        sections: rankedSections.map(({ section, rank, score }) => ({
+            rank,
+            heading: section.heading,
+            score
+        }))
+    });
+    const allParts = [
         intro,
-        ...relevantSections.map(({ heading, text }) => `${heading}\n${text}`)
+        ...allSections.map(({ heading, text }) => `${heading}\n${text}`)
+    ].filter(Boolean);
+    const allText = allParts.join('\n\n').trim();
+
+    if (allText.length <= MAX_CONTEXT_LENGTH) {
+        const rankByIndex = new Map(rankedSections.map(({ index, rank, score }) =>
+            [index, { rank, score }]
+        ));
+        return {
+            sections: allSections.map((section, index) => ({
+                ...section,
+                ...rankByIndex.get(index)
+            })),
+            relevantText: allText || extract.slice(0, MAX_CONTEXT_LENGTH).trim()
+        };
+    }
+
+    let remainingLength = MAX_CONTEXT_LENGTH - intro.length;
+    const selectedSections = [];
+
+    for (const { section, index, rank, score } of rankedSections) {
+        const separatorLength = intro || selectedSections.length > 0 ? 2 : 0;
+        const heading = `${section.heading}\n`;
+        const textLength = remainingLength - separatorLength - heading.length;
+        if (textLength <= 0) break;
+        if (section.text.length > textLength && selectedSections.length > 0) continue;
+
+        const selectedText = truncateText(section.text, textLength);
+        if (!selectedText) continue;
+
+        selectedSections.push({
+            index,
+            section: {
+                ...section,
+                text: selectedText,
+                rank,
+                score
+            }
+        });
+        remainingLength -= separatorLength + heading.length + selectedText.length;
+        if (selectedText.length < section.text.length) break;
+    }
+
+    const orderedSections = selectedSections
+        .sort((left, right) => left.index - right.index)
+        .map(({ section }) => section);
+    const parts = [
+        truncateText(intro, MAX_CONTEXT_LENGTH),
+        ...orderedSections.map(({ heading, text }) => `${heading}\n${text}`)
     ].filter(Boolean);
     const relevantText = parts.join('\n\n').slice(0, MAX_CONTEXT_LENGTH).trim();
 
     return {
-        sections: relevantSections,
+        sections: orderedSections,
         relevantText: relevantText || extract.slice(0, MAX_CONTEXT_LENGTH).trim()
     };
 }
@@ -280,7 +364,7 @@ function selectArtistPage(searchResults, pages, artist) {
 }
 
 function formatPage(page) {
-    const { sections, relevantText } = getRelevantExtract(page.extract);
+    const { sections, relevantText } = getRelevantExtract(page.extract, page.title);
     return {
         title: page.title,
         pageId: page.pageid,

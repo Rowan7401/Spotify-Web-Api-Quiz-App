@@ -70,7 +70,17 @@ test('Wikipedia context uses only the verified artist page', async () => {
     assert.deepEqual(context.unmatchedTracks, []);
     assert.match(context.artist.wikipedia.relevantText, /formed in Abingdon/);
     assert.match(context.artist.wikipedia.relevantText, /Background/);
-    assert.doesNotMatch(context.artist.wikipedia.relevantText, /toured internationally/i);
+    assert.match(context.artist.wikipedia.relevantText, /toured internationally/i);
+    assert.deepEqual(context.artist.wikipedia.sections.map(({ heading, rank }) => ({
+        heading,
+        rank
+    })), [
+        { heading: 'Background', rank: 1 },
+        { heading: 'Tours', rank: 2 }
+    ]);
+    const generatorPrompt = buildGeneratorPrompt({ context });
+    assert.match(generatorPrompt.user, /"score": 0\.2727/);
+    assert.match(GENERATOR_SYSTEM_PROMPT, /soft prioritization signal/);
     const searchCalls = calls.filter(({ url }) => url.searchParams.get('list') === 'search');
     const extractCalls = calls.filter(({ url }) => url.searchParams.get('prop') === 'extracts|pageprops');
     assert.equal(searchCalls.length, 1);
@@ -81,6 +91,32 @@ test('Wikipedia context uses only the verified artist page', async () => {
     assert.equal(calls[0].url.searchParams.get('origin'), '*');
     assert.equal(calls[0].url.searchParams.get('maxlag'), '5');
     assert.match(calls[0].options.headers['User-Agent'], /^Spotistatify\//);
+});
+
+test('Wikipedia context ranks all sections by concrete details when the extract exceeds its limit', async () => {
+    const genericText = 'The band toured internationally. '.repeat(190);
+    const detailText = 'In 1985, Radiohead recorded "Creep" with producer Nigel Godrich.';
+    const extract = `Radiohead are an English rock band.
+== Tours ==
+${genericText}
+== Recording ==
+${detailText}`;
+    const { fetchImpl } = wikipediaFetch({ extract });
+    const context = await fetchWikipediaContext({
+        artist: { name: 'Radiohead' },
+        fetchImpl,
+        sleepImpl: async () => {}
+    });
+
+    assert.equal(context.isGrounded, true);
+    assert.ok(context.artist.wikipedia.relevantText.length <= 6000);
+    assert.match(context.artist.wikipedia.relevantText, /Recording/);
+    assert.match(context.artist.wikipedia.relevantText, /recorded "Creep"/);
+    assert.doesNotMatch(context.artist.wikipedia.relevantText, /toured internationally/i);
+    assert.deepEqual(context.artist.wikipedia.sections.map(({ heading, rank }) => ({
+        heading,
+        rank
+    })), [{ heading: 'Recording', rank: 1 }]);
 });
 
 test('Wikipedia lookup skips track searches and extracts even when Spotify tracks are supplied', async () => {
