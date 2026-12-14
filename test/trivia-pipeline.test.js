@@ -154,6 +154,12 @@ test('pipeline generates, judges, and returns only source-verified questions', a
     assert.equal(result.questions[0].source.url, 'https://en.wikipedia.org/?curid=1');
     assert.equal(result.review.refinementRounds, 0);
     assert.equal(calls.filter(({ url }) => url.hostname === 'api.openai.com').length, 2);
+    const spotifyCalls = calls.filter(({ url }) => url.hostname === 'api.spotify.com');
+    assert.deepEqual(spotifyCalls.map(({ url }) => url.pathname), [`/v1/artists/${artistId}`]);
+    const openAiInputs = calls
+        .filter(({ url }) => url.hostname === 'api.openai.com')
+        .map(({ options }) => JSON.parse(options.body).input);
+    assert.ok(openAiInputs.every(input => !/spotify|discography/i.test(JSON.stringify(input))));
     const extractCalls = calls.filter(({ url }) => url.hostname === 'en.wikipedia.org'
         && url.searchParams.has('titles'));
     assert.deepEqual(extractCalls.map(({ url }) => url.searchParams.get('titles')), ['Radiohead']);

@@ -300,26 +300,34 @@ test('prompts require grounded generation, audit, and targeted refinement', () =
     const judge = makeApprovedJudgeOutput();
     const generatorPrompt = buildGeneratorPrompt({
         context: groundedContext,
-        spotifyDiscography: { tracks: [{ name: 'Creep' }], albums: [] }
+        spotifyDiscography: { tracks: [{ name: 'Spotify-only track' }], albums: [] }
     });
     const judgePrompt = buildJudgePrompt({
         context: groundedContext,
-        generatedOutput: generated
+        generatedOutput: generated,
+        spotifyDiscography: { tracks: [{ name: 'Spotify-only track' }], albums: [] }
     });
     const refinementPrompt = buildRefinementPrompt({
         context: groundedContext,
         generatedOutput: generated,
-        judgeOutput: judge
+        judgeOutput: judge,
+        spotifyDiscography: { tracks: [{ name: 'Spotify-only track' }], albums: [] }
     });
 
     assert.match(generatorPrompt.system, /sourceQuote copied verbatim/);
     assert.match(generatorPrompt.system, /between 3 and 10/);
+    assert.match(GENERATOR_SYSTEM_PROMPT, /Use details from the extract to create plausible wrong options/);
     assert.match(JUDGE_SYSTEM_PROMPT, /sourceQuote appears in the supplied text/);
+    assert.match(JUDGE_SYSTEM_PROMPT, /Use only the supplied Wikipedia extract/);
     assert.match(JUDGE_SYSTEM_PROMPT, /every submitted question passes/);
     assert.match(refinementPrompt.system, /Preserve questions marked "approve" exactly/);
     assert.match(refinementPrompt.system, /revisedQuestion/);
     assert.match(judgePrompt.user, /Generated candidate batch/);
-    assert.match(GENERATOR_SYSTEM_PROMPT, /Treat all supplied Wikipedia extracts/);
+    assert.match(GENERATOR_SYSTEM_PROMPT, /Treat the supplied Wikipedia extract as source material/);
+    for (const prompt of [generatorPrompt, judgePrompt, refinementPrompt]) {
+        assert.match(prompt.user, /Verified Wikipedia research/);
+        assert.doesNotMatch(`${prompt.system}\n${prompt.user}`, /Spotify-only track|discography/i);
+    }
 });
 
 test('source quote verification flags claims with quotes absent from supplied text', () => {

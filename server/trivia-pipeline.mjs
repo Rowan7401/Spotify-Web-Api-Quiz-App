@@ -121,44 +121,18 @@ async function fetchSpotifyResearch({
     }
 
     const headers = { Authorization: `Bearer ${accessToken}` };
-    const [artistResponse, tracksResponse, albumsResponse] = await Promise.all([
-        fetchJson(`https://api.spotify.com/v1/artists/${artistId}`, { headers }, fetchImpl, 'Spotify'),
-        fetchJson(`https://api.spotify.com/v1/artists/${artistId}/top-tracks?market=US`, { headers }, fetchImpl, 'Spotify'),
-        fetchJson(
-            `https://api.spotify.com/v1/artists/${artistId}/albums?include_groups=album&market=US&limit=50`,
-            { headers },
-            fetchImpl,
-            'Spotify'
-        )
-    ]);
+    const artistResponse = await fetchJson(
+        `https://api.spotify.com/v1/artists/${artistId}`,
+        { headers },
+        fetchImpl,
+        'Spotify'
+    );
 
-    if (typeof artistResponse?.id !== 'string'
-        || typeof artistResponse.name !== 'string'
-        || !Array.isArray(tracksResponse?.tracks)
-        || !Array.isArray(albumsResponse?.items)) {
+    if (typeof artistResponse?.id !== 'string' || typeof artistResponse.name !== 'string') {
         throw new TriviaPipelineError(502, 'spotify_invalid_response', 'Spotify returned incomplete artist research data.');
     }
 
-    const topTracks = tracksResponse.tracks
-        .filter(track => typeof track?.name === 'string')
-        .slice(0, 10)
-        .map(track => ({
-            id: track.id,
-            name: track.name,
-            album: track.album?.name || ''
-        }));
-    const albums = albumsResponse.items
-        .filter(album => typeof album?.name === 'string')
-        .map(album => album.name);
-
-    return {
-        artist: { id: artistResponse.id, name: artistResponse.name },
-        topTracks,
-        spotifyDiscography: {
-            tracks: topTracks.map(({ name, album }) => ({ name, album })),
-            albums
-        }
-    };
+    return { artist: { id: artistResponse.id, name: artistResponse.name } };
 }
 
 function extractOutputText(response) {
@@ -255,8 +229,7 @@ export async function generateVettedTrivia({
     });
     emitEvent(onEvent, {
         stage: 'spotify_research_complete',
-        artistName: spotifyResearch.artist.name,
-        topTrackCount: spotifyResearch.topTracks.length
+        artistName: spotifyResearch.artist.name
     });
     let wikipediaContext;
     try {
@@ -294,10 +267,7 @@ export async function generateVettedTrivia({
         );
     }
 
-    const sharedInput = {
-        context: wikipediaContext,
-        spotifyDiscography: spotifyResearch.spotifyDiscography
-    };
+    const sharedInput = { context: wikipediaContext };
     let generatedOutput = generatorOutputSchema.parse(await requestStructuredOutput({
         apiKey: openAiApiKey,
         model,
