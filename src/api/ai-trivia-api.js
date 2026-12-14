@@ -1,15 +1,15 @@
-const SPOTIFY_TOKEN_META = 'meta[name="spotify-token-endpoint"]';
+const AI_TRIVIA_ENDPOINT_META = 'meta[name="ai-trivia-endpoint"]';
 
 function getTriviaEndpoint() {
-    const tokenEndpoint = document.querySelector(SPOTIFY_TOKEN_META)?.content;
-    if (!tokenEndpoint) {
-        throw new Error('The AI trivia endpoint is not configured.');
-    }
-
     if (['localhost', '127.0.0.1', '::1'].includes(window.location.hostname)) {
         return '/api/trivia';
     }
-    return `${new URL(tokenEndpoint).origin}/api/trivia`;
+
+    const endpoint = document.querySelector(AI_TRIVIA_ENDPOINT_META)?.content;
+    if (!endpoint) {
+        throw new Error('The AI trivia endpoint is not configured.');
+    }
+    return endpoint;
 }
 
 export async function getAiTrivia(artistId, fetchImpl = globalThis.fetch) {

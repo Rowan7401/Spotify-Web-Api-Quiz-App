@@ -8,9 +8,7 @@ test('AI trivia client posts only the selected Spotify artist ID to the local en
     const originalDocument = globalThis.document;
     globalThis.window = { location: { hostname: 'localhost' } };
     globalThis.document = {
-        querySelector() {
-            return { content: 'https://worker.example/api/token' };
-        }
+        querySelector() { return null; }
     };
 
     try {
@@ -30,14 +28,36 @@ test('AI trivia client posts only the selected Spotify artist ID to the local en
     }
 });
 
+test('AI trivia client uses its dedicated production endpoint', async () => {
+    const originalWindow = globalThis.window;
+    const originalDocument = globalThis.document;
+    globalThis.window = { location: { hostname: 'quiz.example' } };
+    globalThis.document = {
+        querySelector(selector) {
+            assert.equal(selector, 'meta[name="ai-trivia-endpoint"]');
+            return { content: 'https://worker.example/api/trivia' };
+        }
+    };
+
+    try {
+        let requestUrl;
+        await getAiTrivia('spotify-artist-id', async url => {
+            requestUrl = url;
+            return { ok: true, json: async () => ({ questions: [{}, {}, {}] }) };
+        });
+        assert.equal(requestUrl, 'https://worker.example/api/trivia');
+    } finally {
+        globalThis.window = originalWindow;
+        globalThis.document = originalDocument;
+    }
+});
+
 test('AI trivia client rejects batches outside the approved question range', async () => {
     const originalWindow = globalThis.window;
     const originalDocument = globalThis.document;
     globalThis.window = { location: { hostname: 'localhost' } };
     globalThis.document = {
-        querySelector() {
-            return { content: 'https://worker.example/api/token' };
-        }
+        querySelector() { return null; }
     };
 
     try {
@@ -61,9 +81,7 @@ test('AI trivia client reports server failures without masking the message', asy
     const originalDocument = globalThis.document;
     globalThis.window = { location: { hostname: 'localhost' } };
     globalThis.document = {
-        querySelector() {
-            return { content: 'https://worker.example/api/token' };
-        }
+        querySelector() { return null; }
     };
 
     try {
