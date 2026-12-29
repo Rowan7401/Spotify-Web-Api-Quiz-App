@@ -208,5 +208,56 @@ export function createFeedbackController({
         });
     }
 
-    return { showHotStreak, showFullTest, showChooseQuestion, stop };
+    function showAiTrivia({ question, correct, isFinalQuestion, onNext, onFinish }) {
+        hidePopupActions();
+        setMatchingAnswerKey(null);
+        elements.matchingGame.classList.remove('active');
+        elements.popup.classList.add('active');
+        elements.icon.textContent = correct ? '✅' : '❌';
+        elements.title.textContent = correct ? 'Correct!' : 'Not quite!';
+        elements.score.replaceChildren();
+
+        const explanation = document.createElement('p');
+        explanation.textContent = question.explanation;
+        elements.score.append(explanation);
+
+        if (typeof question.sourceQuote === 'string') {
+            const sourceQuote = document.createElement('blockquote');
+            sourceQuote.textContent = `"${question.sourceQuote}"`;
+            elements.score.append(sourceQuote);
+        }
+
+        if (typeof question.source?.url === 'string'
+            && question.source.url.startsWith('https://en.wikipedia.org/')) {
+            const sourceLink = document.createElement('a');
+            sourceLink.href = question.source.url;
+            sourceLink.target = '_blank';
+            sourceLink.rel = 'noopener noreferrer';
+            sourceLink.textContent = `Source: ${question.source.title || 'Wikipedia'}`;
+            elements.score.append(sourceLink);
+        }
+
+        if (isFinalQuestion) {
+            const score = getScore();
+            elements.title.textContent = `Story trivia complete: ${score.correct}/${score.correct + score.incorrect}`;
+            elements.dismissButton.textContent = 'Finish';
+            dismissAfter(() => {
+                elements.question.classList.remove('active');
+                elements.resetPage.classList.add('active');
+                updateState({ phase: 'complete' });
+                onFinish();
+            });
+            return;
+        }
+
+        showModeAction('Quit Story Trivia');
+        elements.dismissButton.textContent = 'Next Question';
+        dismissAfter(() => {
+            elements.score.replaceChildren();
+            updateState({ questionSkipped: false });
+            onNext();
+        });
+    }
+
+    return { showHotStreak, showFullTest, showChooseQuestion, showAiTrivia, stop };
 }

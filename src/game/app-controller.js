@@ -1,4 +1,5 @@
 import { APIController } from '../api/spotify-api.js';
+import { getAiTrivia } from '../api/ai-trivia-api.js';
 import { UIController } from '../ui/ui-controller.js';
 import { createAnswerController } from './answer-controller.js';
 import { createArtistSelectionController } from './artist-selection-controller.js';
@@ -10,6 +11,7 @@ import { CHOOSE_QUESTION_BUTTONS } from './modes/choose-question.js';
 import { createChooseQuestionController } from './modes/choose-question-controller.js';
 import { createFullTestController } from './modes/full-test-controller.js';
 import { createHotStreakController } from './modes/hot-streak-controller.js';
+import { createAiTriviaController } from './modes/ai-trivia-controller.js';
 
 const gameStore = createStore({
     score: { correct: 0, incorrect: 0 },
@@ -40,6 +42,7 @@ const elements = {
     hotStreakButton: document.getElementById('hsbtn'),
     fullTestButton: document.getElementById('testbtn'),
     chooseModeButton: document.getElementById('chbtn'),
+    aiTriviaButton: document.getElementById('ai-trivia-btn'),
     chooseGame: document.querySelector('.chooseGame'),
     chooseQuestion: document.querySelector('.chooseQ-game'),
     question: document.querySelector('.question'),
@@ -158,6 +161,16 @@ const chooseQuestionController = createChooseQuestionController({
 });
 const hotStreakController = createHotStreakController(sharedModeDependencies);
 const fullTestController = createFullTestController(sharedModeDependencies);
+const aiTriviaController = createAiTriviaController({
+    api: { getAiTrivia },
+    ui: UIController,
+    answer: answerController,
+    feedback: feedbackController,
+    elements,
+    getQuestionContext,
+    recordAnswer,
+    updateState
+});
 
 function showGameModes() {
     elements.chooseGame.classList.add('active');
@@ -192,6 +205,8 @@ function startMode(mode) {
         hotStreakController.start();
     } else if (mode === 'full-test') {
         fullTestController.start();
+    } else if (mode === 'ai-trivia') {
+        void aiTriviaController.start();
     } else {
         elements.chooseQuestion.classList.add('active');
         chooseQuestionController.start();
@@ -226,6 +241,7 @@ function stopCurrentGame() {
     chooseQuestionController.stop();
     hotStreakController.stop();
     fullTestController.stop();
+    aiTriviaController.stop();
     answerController.cancelPendingAnswers();
     feedbackController.stop();
     PopularityMatchingQuestion.stop();
@@ -262,6 +278,7 @@ elements.selectArtistButton.addEventListener('click', returnToArtistSelection);
 elements.hotStreakButton.addEventListener('click', () => startMode('hot-streak'));
 elements.fullTestButton.addEventListener('click', () => startMode('full-test'));
 elements.chooseModeButton.addEventListener('click', () => startMode('choose-question'));
+elements.aiTriviaButton.addEventListener('click', () => startMode('ai-trivia'));
 elements.playAgainButton.addEventListener('click', playAgain);
 
 document.getElementById('prompt').textContent = 'Choose your quiz game mode';
