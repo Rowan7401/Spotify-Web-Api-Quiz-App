@@ -10,13 +10,11 @@ app.post('/api/trivia', express.json({ limit: '4kb' }), async (request, response
             await import('./server/trivia-pipeline.mjs');
         const parsedRequest = triviaRequestSchema.safeParse(request.body);
         if (!parsedRequest.success) {
-            return response.status(400).json({ error: 'A valid Spotify artist ID is required.' });
+            return response.status(400).json({ error: 'A valid Spotify artist name is required.' });
         }
 
         const result = await generateVettedTrivia({
-            artistId: parsedRequest.data.artistId,
-            spotifyClientId: process.env.SPOTIFY_CLIENT_ID,
-            spotifyClientSecret: process.env.SPOTIFY_CLIENT_SECRET,
+            artistName: parsedRequest.data.artistName,
             openAiApiKey: process.env.OPENAI_API_KEY,
             model: process.env.OPENAI_MODEL,
             onEvent: event => console.info('[AI trivia]', JSON.stringify(event))

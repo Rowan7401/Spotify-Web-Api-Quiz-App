@@ -72,7 +72,7 @@ async function handleTriviaRequest(request, env, corsHeaders) {
     const parsedRequest = triviaRequestSchema.safeParse(body.value);
     if (!parsedRequest.success) {
         return jsonResponse({
-            error: 'A valid Spotify artist ID is required.'
+            error: 'A valid Spotify artist name is required.'
         }, 400, corsHeaders);
     }
 
@@ -93,9 +93,7 @@ async function handleTriviaRequest(request, env, corsHeaders) {
 
     try {
         const result = await generateVettedTrivia({
-            artistId: parsedRequest.data.artistId,
-            spotifyClientId: env.SPOTIFY_CLIENT_ID,
-            spotifyClientSecret: env.SPOTIFY_CLIENT_SECRET,
+            artistName: parsedRequest.data.artistName,
             openAiApiKey: env.OPENAI_API_KEY,
             model: env.OPENAI_MODEL
         });

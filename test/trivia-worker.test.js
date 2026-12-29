@@ -38,7 +38,7 @@ test('Worker fails closed when AI rate limiting is not configured', async () => 
 test('Worker applies per-IP rate limiting before starting a trivia request', async () => {
     let rateLimitKey;
     const response = await worker.fetch(createRequest('/api/trivia', {
-        body: JSON.stringify({ artistId: 'A'.repeat(22) })
+        body: JSON.stringify({ artistName: 'Radiohead' })
     }), {
         GITHUB_PAGES_ORIGIN: allowedOrigin,
         OPENAI_API_KEY: 'test-key',
@@ -56,7 +56,7 @@ test('Worker applies per-IP rate limiting before starting a trivia request', asy
 
 test('Worker rejects invalid trivia request bodies', async () => {
     const response = await worker.fetch(createRequest('/api/trivia', {
-        body: JSON.stringify({ artistId: 'invalid' })
+        body: JSON.stringify({ artistName: '   ' })
     }), {
         GITHUB_PAGES_ORIGIN: allowedOrigin,
         OPENAI_API_KEY: 'test-key',
@@ -64,5 +64,5 @@ test('Worker rejects invalid trivia request bodies', async () => {
     });
 
     assert.equal(response.status, 400);
-    assert.deepEqual(await response.json(), { error: 'A valid Spotify artist ID is required.' });
+    assert.deepEqual(await response.json(), { error: 'A valid Spotify artist name is required.' });
 });

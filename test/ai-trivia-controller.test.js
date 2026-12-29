@@ -29,8 +29,8 @@ test('AI trivia controller loads a vetted batch and presents its first answer', 
     };
     const controller = createAiTriviaController({
         api: {
-            async getAiTrivia(artistId) {
-                assert.equal(artistId, 'spotify-artist-id');
+            async getAiTrivia(artistName) {
+                assert.equal(artistName, 'Radiohead');
                 return {
                     questions: Array.from({ length: 3 }, (_, index) => ({
                         id: `q${index + 1}`,
@@ -65,7 +65,7 @@ test('AI trivia controller loads a vetted batch and presents its first answer', 
             showAiTrivia(value) { feedback = value; }
         },
         elements,
-        getQuestionContext: () => ({ artist: { id: 'spotify-artist-id' } }),
+        getQuestionContext: () => ({ artist: { id: 'spotify-artist-id', name: 'Radiohead' } }),
         recordAnswer(correct) { recordedAnswer = correct; },
         updateState(value) { updates.push(value); }
     });

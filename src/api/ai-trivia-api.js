@@ -12,15 +12,15 @@ function getTriviaEndpoint() {
     return endpoint;
 }
 
-export async function getAiTrivia(artistId, fetchImpl = globalThis.fetch) {
-    if (typeof artistId !== 'string' || !artistId) {
+export async function getAiTrivia(artistName, fetchImpl = globalThis.fetch) {
+    if (typeof artistName !== 'string' || !artistName.trim() || artistName.trim().length > 200) {
         throw new Error('Choose an artist before starting story trivia.');
     }
 
     const response = await fetchImpl(getTriviaEndpoint(), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ artistId })
+        body: JSON.stringify({ artistName })
     });
 
     let data;

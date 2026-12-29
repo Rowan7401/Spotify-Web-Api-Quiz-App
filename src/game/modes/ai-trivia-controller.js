@@ -30,7 +30,7 @@ export function createAiTriviaController({
         ui.showStatus('Researching the artist and preparing up to ten approved story questions. This may take a little while.');
 
         try {
-            const batch = await api.getAiTrivia(getQuestionContext().artist.id);
+            const batch = await api.getAiTrivia(getQuestionContext().artist.name);
             if (!active) {
                 return;
             }

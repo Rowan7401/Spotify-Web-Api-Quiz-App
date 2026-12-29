@@ -380,7 +380,7 @@ export async function fetchWikipediaContext({
     sleepImpl = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds))
 }) {
     if (typeof artist?.name !== 'string' || !artist.name.trim()) {
-        throw new Error('A Spotify artist name is required to search Wikipedia.');
+        throw new Error('An artist name is required to search Wikipedia.');
     }
     if (typeof fetchImpl !== 'function') {
         throw new Error('A fetch implementation is required to contact Wikipedia.');

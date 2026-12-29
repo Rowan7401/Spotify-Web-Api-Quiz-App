@@ -8,7 +8,7 @@ import {
     TriviaPipelineError
 } from '../server/trivia-pipeline.mjs';
 
-const artistId = 'A'.repeat(22);
+const artistName = 'Radiohead';
 const sourceQuote = 'Radiohead are an English rock band known for the song Creep.';
 const artistExtract = `${sourceQuote}
 == Background ==
@@ -69,27 +69,18 @@ function makePartialJudge(approvedCount, questionCount = 10) {
     };
 }
 
-function createFetch({ judgeRounds = [], wikipediaStatus, questionCount = 10 } = {}) {
+function createFetch({
+    judgeRounds = [],
+    wikipediaStatus,
+    questionCount = 10,
+    artistExtractOverride
+} = {}) {
     const calls = [];
     let judgeIndex = 0;
     const fetchImpl = async (rawUrl, options = {}) => {
         const url = new URL(rawUrl);
         calls.push({ url, options });
 
-        if (url.hostname === 'accounts.spotify.com') {
-            return jsonResponse({ access_token: 'spotify-test-token' });
-        }
-        if (url.hostname === 'api.spotify.com') {
-            if (url.pathname.endsWith('/top-tracks')) {
-                return jsonResponse({
-                    tracks: [{ id: 'track-id', name: 'Creep', album: { name: 'Pablo Honey' } }]
-                });
-            }
-            if (url.pathname.endsWith('/albums')) {
-                return jsonResponse({ items: [{ name: 'Pablo Honey' }] });
-            }
-            return jsonResponse({ id: artistId, name: 'Radiohead' });
-        }
         if (url.hostname === 'en.wikipedia.org') {
             if (wikipediaStatus) {
                 return {
@@ -107,7 +98,7 @@ function createFetch({ judgeRounds = [], wikipediaStatus, questionCount = 10 } =
             }
             const title = url.searchParams.get('titles');
             const page = title === 'Radiohead'
-                ? { pageid: 1, title, extract: artistExtract }
+                ? { pageid: 1, title, extract: artistExtractOverride || artistExtract }
                 : { pageid: 2, title, extract: songExtract };
             return jsonResponse({ query: { pages: { [page.pageid]: page } } });
         }
@@ -136,14 +127,12 @@ function jsonResponse(body, status = 200) {
     };
 }
 
-test('pipeline generates, judges, and returns only source-verified questions', async () => {
+test('pipeline generates, judges, and returns only source-verified questions without Spotify requests', async () => {
     assert.equal(DEFAULT_OPENAI_MODEL, 'gpt-6-luna');
     const { calls, fetchImpl } = createFetch();
     const events = [];
     const result = await generateVettedTrivia({
-        artistId,
-        spotifyClientId: 'spotify-client',
-        spotifyClientSecret: 'spotify-secret',
+        artistName,
         openAiApiKey: 'openai-test-key',
         fetchImpl,
         onEvent: event => events.push(event)
@@ -154,8 +143,8 @@ test('pipeline generates, judges, and returns only source-verified questions', a
     assert.equal(result.questions[0].source.url, 'https://en.wikipedia.org/?curid=1');
     assert.equal(result.review.refinementRounds, 0);
     assert.equal(calls.filter(({ url }) => url.hostname === 'api.openai.com').length, 2);
-    const spotifyCalls = calls.filter(({ url }) => url.hostname === 'api.spotify.com');
-    assert.deepEqual(spotifyCalls.map(({ url }) => url.pathname), [`/v1/artists/${artistId}`]);
+    assert.equal(calls.some(({ url }) => url.hostname === 'api.spotify.com'
+        || url.hostname === 'accounts.spotify.com'), false);
     const openAiInputs = calls
         .filter(({ url }) => url.hostname === 'api.openai.com')
         .map(({ options }) => JSON.parse(options.body).input);
@@ -164,14 +153,13 @@ test('pipeline generates, judges, and returns only source-verified questions', a
         && url.searchParams.has('titles'));
     assert.deepEqual(extractCalls.map(({ url }) => url.searchParams.get('titles')), ['Radiohead']);
     assert.deepEqual(events.map(event => event.stage), [
-        'spotify_research_complete',
         'wikipedia_match_complete',
         'generator_complete',
         'judge_review_complete',
         'pipeline_complete'
     ]);
-    assert.equal(events[1].selectedPageTitle, 'Radiohead');
-    assert.equal(events[3].batchVerdict, 'approved');
+    assert.equal(events[0].selectedPageTitle, 'Radiohead');
+    assert.equal(events[2].batchVerdict, 'approved');
 });
 
 test('pipeline reports Wikipedia rate limiting as a retryable service error', async () => {
@@ -179,9 +167,7 @@ test('pipeline reports Wikipedia rate limiting as a retryable service error', as
 
     await assert.rejects(
         () => generateVettedTrivia({
-            artistId,
-            spotifyClientId: 'spotify-client',
-            spotifyClientSecret: 'spotify-secret',
+            artistName,
             openAiApiKey: 'openai-test-key',
             fetchImpl
         }),
@@ -192,14 +178,30 @@ test('pipeline reports Wikipedia rate limiting as a retryable service error', as
     );
 });
 
+test('pipeline rejects a canonical artist name when Wikipedia cannot verify a music biography', async () => {
+    const { calls, fetchImpl } = createFetch({
+        artistExtractOverride: 'Radiohead formed in 1985.'
+    });
+
+    await assert.rejects(
+        () => generateVettedTrivia({
+            artistName,
+            openAiApiKey: 'openai-test-key',
+            fetchImpl
+        }),
+        error => error instanceof TriviaPipelineError
+            && error.status === 422
+            && error.code === 'wikipedia_artist_not_verified'
+    );
+    assert.equal(calls.some(({ url }) => url.hostname === 'api.openai.com'), false);
+});
+
 test('pipeline follows bounded judge feedback with a regeneration round', async () => {
     const { calls, fetchImpl } = createFetch({
         judgeRounds: [makeJudge({ needsRefinement: true }), makeJudge()]
     });
     const result = await generateVettedTrivia({
-        artistId,
-        spotifyClientId: 'spotify-client',
-        spotifyClientSecret: 'spotify-secret',
+        artistName,
         openAiApiKey: 'openai-test-key',
         fetchImpl
     });
@@ -218,9 +220,7 @@ test('pipeline returns three approved questions after refinement instead of reje
         ]
     });
     const result = await generateVettedTrivia({
-        artistId,
-        spotifyClientId: 'spotify-client',
-        spotifyClientSecret: 'spotify-secret',
+        artistName,
         openAiApiKey: 'openai-test-key',
         fetchImpl
     });
@@ -238,9 +238,7 @@ test('pipeline supports a generator batch of three questions', async () => {
         judgeRounds: [makeJudge({ questionCount: 3 })]
     });
     const result = await generateVettedTrivia({
-        artistId,
-        spotifyClientId: 'spotify-client',
-        spotifyClientSecret: 'spotify-secret',
+        artistName,
         openAiApiKey: 'openai-test-key',
         fetchImpl
     });
@@ -250,20 +248,20 @@ test('pipeline supports a generator batch of three questions', async () => {
     assert.equal(result.review.approvedQuestionCount, 3);
 });
 
-test('pipeline rejects malformed artist IDs before contacting external APIs', async () => {
+test('pipeline rejects invalid artist names before contacting external APIs', async () => {
     const { calls, fetchImpl } = createFetch();
-    await assert.rejects(
-        generateVettedTrivia({
-            artistId: 'not-an-id',
-            spotifyClientId: 'spotify-client',
-            spotifyClientSecret: 'spotify-secret',
-            openAiApiKey: 'openai-test-key',
-            fetchImpl
-        }),
-        error => error instanceof TriviaPipelineError
-            && error.status === 400
-            && error.code === 'invalid_artist_id'
-    );
+    for (const invalidName of ['', '   ', 'A'.repeat(201), 'Radiohead\nBand']) {
+        await assert.rejects(
+            generateVettedTrivia({
+                artistName: invalidName,
+                openAiApiKey: 'openai-test-key',
+                fetchImpl
+            }),
+            error => error instanceof TriviaPipelineError
+                && error.status === 400
+                && error.code === 'invalid_artist_name'
+        );
+    }
     assert.equal(calls.length, 0);
 });
 
@@ -277,9 +275,7 @@ test('pipeline rejects a batch when fewer than three questions pass review', asy
     });
     await assert.rejects(
         generateVettedTrivia({
-            artistId,
-            spotifyClientId: 'spotify-client',
-            spotifyClientSecret: 'spotify-secret',
+            artistName,
             openAiApiKey: 'openai-test-key',
             fetchImpl
         }),

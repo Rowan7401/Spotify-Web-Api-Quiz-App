@@ -1,6 +1,5 @@
 import { z } from 'zod';
 
-import getSpotifyAccessToken from '../spotify-auth.mjs';
 import { fetchWikipediaContext } from '../src/api/wikipedia-api.mjs';
 import {
     buildGeneratorPrompt,
@@ -20,7 +19,11 @@ const MAX_OUTPUT_TOKENS = 7000;
 const OPENAI_RESPONSES_ENDPOINT = 'https://api.openai.com/v1/responses';
 
 export const triviaRequestSchema = z.object({
-    artistId: z.string().regex(/^[A-Za-z0-9]{22}$/)
+    artistName: z.string()
+        .trim()
+        .min(1)
+        .max(200)
+        .refine(name => !/[\u0000-\u001f\u007f-\u009f]/.test(name))
 }).strict();
 
 export class TriviaPipelineError extends Error {
@@ -103,38 +106,6 @@ async function fetchJson(url, options, fetchImpl, service) {
     }
 }
 
-async function fetchSpotifyResearch({
-    artistId,
-    clientId,
-    clientSecret,
-    fetchImpl
-}) {
-    if (!clientId || !clientSecret) {
-        throw new TriviaPipelineError(500, 'spotify_credentials_missing', 'Spotify credentials are not configured.');
-    }
-
-    let accessToken;
-    try {
-        accessToken = await getSpotifyAccessToken(clientId, clientSecret, fetchImpl);
-    } catch {
-        throw new TriviaPipelineError(502, 'spotify_auth_failed', 'Unable to authenticate with Spotify.');
-    }
-
-    const headers = { Authorization: `Bearer ${accessToken}` };
-    const artistResponse = await fetchJson(
-        `https://api.spotify.com/v1/artists/${artistId}`,
-        { headers },
-        fetchImpl,
-        'Spotify'
-    );
-
-    if (typeof artistResponse?.id !== 'string' || typeof artistResponse.name !== 'string') {
-        throw new TriviaPipelineError(502, 'spotify_invalid_response', 'Spotify returned incomplete artist research data.');
-    }
-
-    return { artist: { id: artistResponse.id, name: artistResponse.name } };
-}
-
 function extractOutputText(response) {
     if (typeof response.output_text === 'string') {
         return response.output_text;
@@ -202,17 +173,15 @@ function sourceForQuote(question, context) {
 }
 
 export async function generateVettedTrivia({
-    artistId,
-    spotifyClientId,
-    spotifyClientSecret,
+    artistName,
     openAiApiKey,
     model = DEFAULT_OPENAI_MODEL,
     fetchImpl = globalThis.fetch,
     onEvent
 }) {
-    const validatedRequest = triviaRequestSchema.safeParse({ artistId });
+    const validatedRequest = triviaRequestSchema.safeParse({ artistName });
     if (!validatedRequest.success) {
-        throw new TriviaPipelineError(400, 'invalid_artist_id', 'A valid Spotify artist ID is required.');
+        throw new TriviaPipelineError(400, 'invalid_artist_name', 'A valid Spotify artist name is required.');
     }
     if (!openAiApiKey) {
         throw new TriviaPipelineError(500, 'openai_credentials_missing', 'OpenAI credentials are not configured.');
@@ -221,25 +190,15 @@ export async function generateVettedTrivia({
         throw new TriviaPipelineError(500, 'fetch_unavailable', 'A fetch implementation is required.');
     }
 
-    const spotifyResearch = await fetchSpotifyResearch({
-        artistId: validatedRequest.data.artistId,
-        clientId: spotifyClientId,
-        clientSecret: spotifyClientSecret,
-        fetchImpl
-    });
-    emitEvent(onEvent, {
-        stage: 'spotify_research_complete',
-        artistName: spotifyResearch.artist.name
-    });
     let wikipediaContext;
     try {
         wikipediaContext = await fetchWikipediaContext({
-            artist: spotifyResearch.artist,
+            artist: { name: validatedRequest.data.artistName },
             fetchImpl
         });
         emitEvent(onEvent, {
             stage: 'wikipedia_match_complete',
-            artistName: spotifyResearch.artist.name,
+            artistName: wikipediaContext.artist?.name || validatedRequest.data.artistName,
             isGrounded: wikipediaContext.isGrounded,
             selectedPageTitle: wikipediaContext.artist?.wikipedia?.title || null,
             sourcePageCount: wikipediaContext.isGrounded ? 1 : 0,
@@ -361,12 +320,12 @@ export async function generateVettedTrivia({
     ];
     emitEvent(onEvent, {
         stage: 'pipeline_complete',
-        artistName: spotifyResearch.artist.name,
+        artistName: wikipediaContext.artist.name,
         questionCount: approvedQuestions.length,
         refinementRounds
     });
     return {
-        artist: spotifyResearch.artist,
+        artist: wikipediaContext.artist,
         questions: approvedQuestions.map(question => {
             const source = sourceForQuote(question, wikipediaContext);
             return {
